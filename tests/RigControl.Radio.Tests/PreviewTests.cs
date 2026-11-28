@@ -69,6 +69,13 @@ public class PreviewPickTests
         Assert.Null(PreviewLibrary.Pick(song, [("Band", "Glow (Extended Edit)", Apple)]));
     }
 
+    [Theory]
+    [InlineData("Wipe Me Down (Remix)", "Trill Family ft. Foxx, Webbie & Boosie Badazz", "Trill Family", "Wipe Me Down (feat. Foxx, Webbie & Boosie Badazz) [Remix]")]
+    [InlineData("Ou Pa Ka Fè Sa (Version longue)", "DJ Platinum-D", "DJ Platinum-D", "Ou pa ka fe sa (Version longue)")]
+    [InlineData("Black Panta", "The Upsetters", "The Upsetters", "Black Panta")]
+    public void Station_songs_renamed_as_the_stores_list_them_are_found(string title, string artist, string theirArtist, string theirTitle) =>
+        Assert.Equal(new Uri(Apple), PreviewLibrary.Pick(new CatalogueSong("S", title, artist), [(theirArtist, theirTitle, Apple)]));
+
     [Fact]
     public void A_remix_hidden_in_a_credit_never_takes_the_original()
     {
