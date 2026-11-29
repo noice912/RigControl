@@ -1,3 +1,6 @@
+using System.Text.Json;
+using RigControl.Mobile.Core.Driving;
+
 namespace RigControl.Mobile.Services;
 
 /// <summary>
@@ -10,6 +13,58 @@ public sealed class AppSettings
     private const string RelayKey = "link.relay";
     private const string ShareAppleMusicKey = "music.shareAppleMusic";
     private const string SpotifyConnectedToKey = "music.spotifyConnectedTo";
+    private const string DrivingKey = "driving.enabled";
+    private const string ShowSpeedKey = "driving.showSpeed";
+    private const string SpeedUnitKey = "driving.unit";
+    private const string CarsKey = "driving.cars";
+    private const string FallbackCarKey = "driving.fallbackCar";
+
+    /// <summary>"Driving card when CarPlay connects" is on (off until the person turns it on: it needs location).</summary>
+    public bool DrivingEnabled
+    {
+        get => Preferences.Default.Get(DrivingKey, false);
+        set => Preferences.Default.Set(DrivingKey, value);
+    }
+
+    /// <summary>The speed shows on the driving card (off by default: friends would see it).</summary>
+    public bool ShowSpeed
+    {
+        get => Preferences.Default.Get(ShowSpeedKey, false);
+        set => Preferences.Default.Set(ShowSpeedKey, value);
+    }
+
+    public SpeedUnit SpeedUnit
+    {
+        get => Preferences.Default.Get(SpeedUnitKey, "") switch
+        {
+            "mph" => SpeedUnit.Mph,
+            "kmh" => SpeedUnit.Kmh,
+            _ => Speed.DefaultFor(System.Globalization.RegionInfo.CurrentRegion.TwoLetterISORegionName),
+        };
+        set => Preferences.Default.Set(SpeedUnitKey, value == SpeedUnit.Mph ? "mph" : "kmh");
+    }
+
+    /// <summary>The saved cars (names only; nothing about where they went).</summary>
+    public IReadOnlyList<CarProfile> Cars
+    {
+        get
+        {
+            try { return JsonSerializer.Deserialize<List<CarProfile>>(Preferences.Default.Get(CarsKey, "[]")) ?? []; }
+            catch (JsonException) { return []; }
+        }
+        set => Preferences.Default.Set(CarsKey, JsonSerializer.Serialize(value ?? []));
+    }
+
+    /// <summary>The car used when the connected car isn't one of the saved ones (picked by hand), or null.</summary>
+    public string? FallbackCarId
+    {
+        get => Preferences.Default.Get<string?>(FallbackCarKey, null);
+        set
+        {
+            if (value is null) Preferences.Default.Remove(FallbackCarKey);
+            else Preferences.Default.Set(FallbackCarKey, value);
+        }
+    }
 
     /// <summary>The name the PC shows for this phone in its list of linked phones.</summary>
     public string PhoneName

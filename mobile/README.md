@@ -112,6 +112,38 @@ AltStore tap **+** and pick the .ipa. AltStore re-signs it in the background whi
 
 RigControl's own installer is described in [src/RigControl.iPhone/README.md](../src/RigControl.iPhone/README.md).
 
+## The driving card (CarPlay)
+
+When the iPhone connects to CarPlay, RigControl Mobile puts a "Driving" card on your Discord status: the car, the
+Music app song with its cover, and (only if you turn it on) your speed. It needs "Sign in with Discord" and is turned
+on in Settings > Driving, which asks for location set to Always. How it works:
+
+- **Detecting CarPlay** (`Services/DrivingService.cs`): the sound route. When the iPhone's sound goes to CarPlay
+  (`AVAudioSession` route type `CarAudio`), the session starts; when it leaves, the session ends. This needs no
+  CarPlay entitlement. iOS only tells a *running* app about it: open RigControl Mobile once before you plug in (it
+  then keeps running in the background for as long as CarPlay is connected).
+- **Speed** (`RigControl.Mobile.Core/Driving`): `CLLocationManager` runs only while CarPlay is connected (Always
+  permission, background location), readings are smoothed, and the card is updated about every 15 seconds (the
+  song at once). GPS stops when CarPlay disconnects.
+- **Cars**: the first time a car connects it is saved under the name CarPlay reports; rename it, change its icon, or
+  pick one car for "unknown cars" in Settings.
+
+### The optional CarPlay screen
+
+A RigControl screen on the car's display (driving card on/off, pick the car, Now Playing) is in
+`Platforms/iOS/CarPlaySceneDelegate.cs`. It is **not built by default**: build with `-p:EnableCarPlay=true`. It only
+runs once Apple has granted the CarPlay entitlement:
+
+1. In the Apple Developer account, request CarPlay at https://developer.apple.com/contact/carplay/ (category:
+   audio). Apple decides; it usually grants it only to audio, navigation and similar apps.
+2. Once granted, add the **CarPlay Audio** capability to the App ID `io.github.rigcontrol.mobile` and make a new
+   provisioning profile; the profile then carries `com.apple.developer.carplay-audio`.
+3. Build the iPhone app with `-p:EnableCarPlay=true` and sign it with that profile (RigControl's installer takes the
+   entitlements from the profile).
+
+Without the entitlement, a build with the CarPlay screen can't be installed with a profile that lacks it, which is
+why it is off by default. The driving card itself never needs it.
+
 ## What is left
 
 - Custom Discord statuses are read from the snapshot and `presence.setCustom` works, but no screen shows them yet.

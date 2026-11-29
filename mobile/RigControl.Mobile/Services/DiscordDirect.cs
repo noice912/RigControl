@@ -1,3 +1,4 @@
+using RigControl.Mobile.Core.Driving;
 using RigControl.Mobile.Core.Music;
 #if IOS && DISCORD_SDK
 using System.Runtime.InteropServices;
@@ -36,6 +37,14 @@ public sealed class DiscordDirect
     public string? Message { get; private set; }
 
     public bool SignedIn => State is "connecting" or "ready";
+
+    /// <summary>
+    /// A driving card is shown (CarPlay connected): the Music app song isn't posted on its own, and the connection
+    /// stays up while the app is in the background (iOS keeps it running for the driving session's GPS).
+    /// </summary>
+    public bool Driving { get; private set; }
+
+    private bool _inBackground;
 
     private void Set(string state, string? message)
     {
@@ -107,8 +116,8 @@ public sealed class DiscordDirect
         Set("off", "Signed out of Discord on this phone.");
     }
 
-    /// <summary>The app is on screen: reconnect with the kept sign-in (no prompt), if there is one.</summary>
-    public async Task ResumeAsync()
+    /// <summary>Reconnects with the kept sign-in (no prompt), if there is one.</summary>
+    private async Task ConnectWithKeptSignInAsync()
     {
         if (!IsAvailable || State is "signing-in" or "connecting" or "ready")
             return;
@@ -143,8 +152,77 @@ public sealed class DiscordDirect
         }
     }
 
-    /// <summary>The app goes to the background: the status is cleared and the connection closed.</summary>
-    public Task PauseAsync() => MainThread.InvokeOnMainThreadAsync(() =>
+    /// <summary>The app comes back on screen.</summary>
+    public Task ResumeAsync()
+    {
+        _inBackground = false;
+        return ConnectWithKeptSignInAsync();
+    }
+
+    /// <summary>
+    /// The app goes to the background: the status is cleared and the connection closed, unless a driving card is
+    /// shown (then that happens when the driving session ends).
+    /// </summary>
+    public Task PauseAsync()
+    {
+        _inBackground = true;
+        return Driving ? Task.CompletedTask : DisconnectAsync();
+    }
+
+    /// <summary>
+    /// Shows the driving card (connecting first with the kept sign-in if needed), or with null ends driving mode:
+    /// the card is cleared, and if the app is in the background the connection is closed.
+    /// </summary>
+    /// <param name="session">The driving session the card belongs to: once it is cancelled (CarPlay disconnected),
+    /// a card still on its way is dropped, so it can never go up after the session's end cleared it.</param>
+    public async Task ShowDrivingAsync(DrivingCard? card, CancellationToken session = default)
+    {
+        if (card is null)
+        {
+            var wasDriving = await MainThread.InvokeOnMainThreadAsync(() =>
+            {
+                var was = Driving;
+                Driving = false;
+                _drivingGate.Reset();
+                _lastCard = null;
+                return was;
+            });
+            if (!wasDriving)
+                return;
+            if (_inBackground)
+                await DisconnectAsync();
+            else
+                await MainThread.InvokeOnMainThreadAsync(() => { unsafe { if (_client is not null) DiscordSdk.Discord_Client_ClearRichPresence(_client); } });
+            _gate.Reset();
+            return;
+        }
+        // Driving is set and checked on the main thread, where the session's end also runs.
+        var live = await MainThread.InvokeOnMainThreadAsync(() =>
+        {
+            if (session.IsCancellationRequested)
+                return false;
+            Driving = true;
+            return true;
+        });
+        if (!live)
+            return;
+        if (State is not ("ready" or "connecting" or "signing-in"))
+            await ConnectWithKeptSignInAsync();
+        if (session.IsCancellationRequested || State != "ready")
+            return;
+        await MainThread.InvokeOnMainThreadAsync(() =>
+        {
+            if (session.IsCancellationRequested || !Driving || !_drivingGate.ShouldSend(card, DateTimeOffset.UtcNow))
+                return;
+            ShowCard(card);
+        });
+    }
+
+    private readonly DrivingCardGate _drivingGate = new();
+    private bool _artRefused; // Discord refused an album cover address once: covers are left off from then on
+    private DrivingCard? _lastCard;
+
+    private Task DisconnectAsync() => MainThread.InvokeOnMainThreadAsync(() =>
     {
         unsafe
         {
@@ -162,7 +240,7 @@ public sealed class DiscordDirect
     /// <summary>What the Music app plays (null: nothing). Sent when it changed (see DiscordSongGate).</summary>
     public Task ReportAsync(PhoneMusicTrack? track)
     {
-        if (State != "ready")
+        if (State != "ready" || Driving)
             return Task.CompletedTask;
         var song = DiscordSong.From(track, DateTimeOffset.UtcNow);
         if (!_gate.ShouldSend(song, DateTimeOffset.UtcNow))
@@ -217,6 +295,72 @@ public sealed class DiscordDirect
                 DiscordSdk.Discord_ActivityTimestamps_Drop(&times);
             DiscordSdk.Discord_Activity_Drop(&activity);
         }
+    }
+
+    /// <summary>The driving card: "Playing Driving", the car (and speed if shown) and the song (main thread).</summary>
+    private unsafe void ShowCard(DrivingCard card)
+    {
+        if (_client is null)
+            return;
+        _lastCard = card;
+        DiscordSdk.Handle activity, times, assets = default;
+        DiscordSdk.Discord_Activity_Init(&activity);
+        DiscordSdk.Discord_ActivityTimestamps_Init(&times);
+        var haveAssets = false;
+        try
+        {
+            DiscordSdk.Discord_Activity_SetType(&activity, DiscordSdk.ActivityPlaying);
+            using (var name = new DiscordSdk.Utf8(card.Name))
+                DiscordSdk.Discord_Activity_SetName(&activity, name.Value);
+            using (var details = new DiscordSdk.Utf8(card.Details))
+            {
+                var d = details.Value;
+                DiscordSdk.Discord_Activity_SetDetails(&activity, &d);
+            }
+            if (card.State is { } stateText)
+                using (var state = new DiscordSdk.Utf8(stateText))
+                {
+                    var s = state.Value;
+                    DiscordSdk.Discord_Activity_SetState(&activity, &s);
+                }
+            var display = DiscordSdk.DisplayDetails;
+            DiscordSdk.Discord_Activity_SetStatusDisplayType(&activity, &display);
+            DiscordSdk.Discord_ActivityTimestamps_SetStart(&times, (ulong)card.StartMs);
+            DiscordSdk.Discord_Activity_SetTimestamps(&activity, &times);
+            if (card.ArtUrl is { } art && !_artRefused)
+            {
+                DiscordSdk.Discord_ActivityAssets_Init(&assets);
+                haveAssets = true;
+                using (var u = new DiscordSdk.Utf8(art))
+                {
+                    var v = u.Value;
+                    DiscordSdk.Discord_ActivityAssets_SetLargeImage(&assets, &v);
+                }
+                DiscordSdk.Discord_Activity_SetAssets(&activity, &assets);
+            }
+            DiscordSdk.Discord_Client_UpdateRichPresence(_client, &activity, &OnDrivingSet, &FreeNothing,
+                haveAssets ? GCHandle.ToIntPtr(_self) : IntPtr.Zero);
+        }
+        finally
+        {
+            if (haveAssets)
+                DiscordSdk.Discord_ActivityAssets_Drop(&assets);
+            DiscordSdk.Discord_ActivityTimestamps_Drop(&times);
+            DiscordSdk.Discord_Activity_Drop(&activity);
+        }
+    }
+
+    /// <summary>A card with an album cover was refused: Discord didn't take the cover's address, so send it without.</summary>
+    [UnmanagedCallersOnly]
+    private static unsafe void OnDrivingSet(DiscordSdk.Handle* result, IntPtr ud)
+    {
+        var problem = DiscordSdk.TakeResult(result);
+        if (problem is null || !problem.Refused || ud == IntPtr.Zero || GCHandle.FromIntPtr(ud).Target is not DiscordDirect me)
+            return;
+        System.Diagnostics.Debug.WriteLine("[discord] driving card with a cover not set: " + problem.Message);
+        me._artRefused = true;
+        if (me.Driving && me._lastCard is { } card)
+            MainThread.BeginInvokeOnMainThread(() => { if (me.Driving) me.ShowCard(card); });
     }
 
     // ---------------------------------------------------------------- the SDK's steps (main thread)
@@ -381,6 +525,9 @@ public sealed class DiscordDirect
         if (status == DiscordSdk.StatusReady)
         {
             me._gate.Reset();
+            me._drivingGate.Reset();
+            if (me.Driving && me._lastCard is { } again)
+                MainThread.BeginInvokeOnMainThread(() => { if (me.Driving) me.ShowCard(again); });
             me.Set("ready", "Signed in with Discord: your Music app song shows on Discord while RigControl is open.");
         }
         else if (status == DiscordSdk.StatusDisconnected && error != 0 && me.State is "connecting" or "ready")
@@ -409,5 +556,6 @@ public sealed class DiscordDirect
     public Task ResumeAsync() => Task.CompletedTask;
     public Task PauseAsync() => Task.CompletedTask;
     public Task ReportAsync(PhoneMusicTrack? track) => Task.CompletedTask;
+    public Task ShowDrivingAsync(DrivingCard? card, CancellationToken session = default) => Task.CompletedTask;
 #endif
 }

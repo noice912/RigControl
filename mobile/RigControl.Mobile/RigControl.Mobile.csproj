@@ -80,6 +80,21 @@
       <LinkerFlags>-rpath /usr/lib/swift</LinkerFlags>
     </NativeReference>
   </ItemGroup>
+  <!--
+    The optional CarPlay screen (Platforms/iOS/CarPlaySceneDelegate.cs): only with -p:EnableCarPlay=true, and only
+    useful once Apple has granted the CarPlay audio entitlement (com.apple.developer.carplay-audio) and it is in the
+    signing profile (mobile/README.md). Off by default; the driving card works without it.
+  -->
+  <PropertyGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios' and '$(EnableCarPlay)' == 'true'">
+    <DefineConstants>$(DefineConstants);CARPLAY</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios' and '$(EnableCarPlay)' == 'true'">
+    <PartialAppManifest Include="Platforms/iOS/CarPlay.plist" />
+  </ItemGroup>
+  <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'ios' or '$(EnableCarPlay)' != 'true'">
+    <None Remove="Platforms/iOS/CarPlay.plist" />
+  </ItemGroup>
+
   <ItemGroup Condition="'$(DiscordAppId)' != ''">
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
       <_Parameter1>DiscordAppId</_Parameter1>

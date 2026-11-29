@@ -22,6 +22,7 @@ internal static unsafe class DiscordSdk
     public struct DString { public byte* Ptr; public nuint Size; }
 
     public const int TokenBearer = 1;
+    public const int ActivityPlaying = 0;
     public const int ActivityListening = 2;
     public const int DisplayDetails = 2;
     public const int StatusReady = 3;
@@ -82,6 +83,11 @@ internal static unsafe class DiscordSdk
     [DllImport(Lib)] public static extern void Discord_Activity_SetState(Handle* self, DString* value);
     [DllImport(Lib)] public static extern void Discord_Activity_SetStatusDisplayType(Handle* self, int* value);
     [DllImport(Lib)] public static extern void Discord_Activity_SetTimestamps(Handle* self, Handle* value);
+    [DllImport(Lib)] public static extern void Discord_Activity_SetAssets(Handle* self, Handle* value);
+    [DllImport(Lib)] public static extern void Discord_ActivityAssets_Init(Handle* self);
+    [DllImport(Lib)] public static extern void Discord_ActivityAssets_Drop(Handle* self);
+    [DllImport(Lib)] public static extern void Discord_ActivityAssets_SetLargeImage(Handle* self, DString* value);
+    [DllImport(Lib)] public static extern void Discord_ActivityAssets_SetLargeText(Handle* self, DString* value);
     [DllImport(Lib)] public static extern void Discord_ActivityTimestamps_Init(Handle* self);
     [DllImport(Lib)] public static extern void Discord_ActivityTimestamps_Drop(Handle* self);
     [DllImport(Lib)] public static extern void Discord_ActivityTimestamps_SetStart(Handle* self, ulong value);

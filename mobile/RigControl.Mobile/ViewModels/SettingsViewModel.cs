@@ -57,8 +57,13 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>Says plainly when the app shows sample PCs instead of real ones.</summary>
     public string LinkMode { get; }
 
-    public SettingsViewModel(AppSettings settings, ILinkService link, SpotifyConnection spotify, PhoneMusicService music, DiscordDirect discord)
+    /// <summary>Settings > Driving (CarPlay).</summary>
+    public DrivingSettings Driving { get; }
+
+    public SettingsViewModel(AppSettings settings, ILinkService link, SpotifyConnection spotify, PhoneMusicService music, DiscordDirect discord,
+        DrivingService driving)
     {
+        Driving = new DrivingSettings(settings, driving);
         _settings = settings;
         _spotify = spotify;
         _music = music;

@@ -86,6 +86,15 @@ Apple ID sign-in from Windows). Using it is at your own risk, also for your Appl
 Apple's own terms apply to your Apple ID, your developer account and the certificates you use. RigControl is not made
 or endorsed by Apple.
 
+## 6c. The driving card (CarPlay)
+
+RigControl Mobile can show a "driving" card on your Discord status while your iPhone is connected to CarPlay. It
+works on its own; you never need to touch the phone to use it, and you must not. **Don't use your phone while
+driving**: set it up before you set off, follow the road and the law, and keep your eyes on the road. The speed on
+the card (only if you turn it on) comes from GPS, can be wrong or late, and is not a speedometer: always go by your
+car's own. Showing your speed on a public status can tell others how you drive; it is off unless you turn it on.
+RigControl is not made or endorsed by Apple, and CarPlay is Apple's trademark.
+
 ## 7. Changes to these terms
 
 A new version of RigControl may come with new terms. Each version carries its terms: they are written to the

@@ -108,7 +108,21 @@ small relay (a Cloudflare Worker with Durable Objects, run by RigControl's autho
   the app's own settings. It keeps **no Spotify token**: the sign-in goes straight to your PCs. With "Sign in with
   Discord", Discord's sign-in in the Keychain (see above).
 - **The camera** is used only to scan a PC's QR code while the "Link a PC" screen is open.
-- **The Music app song** is read only while the app is open and "Share my iPhone's Music app song" is on.
+- **The Music app song** is read only while the app is open and "Share my iPhone's Music app song" is on, or
+  during a driving session (below).
+- **The driving card (iPhone, CarPlay):** off until you turn on Settings > Driving > "Driving card when CarPlay
+  connects", which asks for location set to "Always".
+  - GPS runs **only while the iPhone is connected to CarPlay**, and stops the moment it disconnects. "Always" is
+    needed only so the card keeps working while Maps or music is on the car's screen.
+  - The phone uses GPS only to work out your **speed**, on the phone. Your speed goes onto your own Discord status
+    **only if you turn on "Show my speed on the card"** (off by default), rounded to whole mph or km/h. Where you
+    are (your position or route) is **never sent anywhere**: not to Discord, not to your PCs, not to the phone link
+    relay, and it is not logged or kept.
+  - The card shows the car's name (the name CarPlay reports, or the name you gave it) and the Music app song. The
+    car names you save stay in the app's settings on the phone.
+  - For the album cover on the card, the phone asks **Apple's public song search** (`itunes.apple.com`) for the
+    song's title and artist, at most once every 10 seconds, and Discord shows the cover from Apple's image servers.
+  - Everyone who can see your Discord status sees the card while you drive.
 - **Removing it:** delete the app. Remove the phone on each PC (Settings > Phone > Remove) as well.
 
 ### Installing the phone app on an iPhone (Apple ID)

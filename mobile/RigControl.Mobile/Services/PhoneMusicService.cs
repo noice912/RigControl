@@ -121,6 +121,9 @@ public sealed class PhoneMusicService
                 try
                 {
                     var track = await MainThread.InvokeOnMainThreadAsync(ReadNowPlaying);
+                    // Driving: the song is on the driving card; the PCs are told nothing plays (one card only).
+                    if (_discord.Driving)
+                        track = null;
                     // The PCs first; the phone's own Discord card only when no PC showed it (never two cards).
                     try { await _feeder.ReportAsync(track, ct).ConfigureAwait(false); }
                     catch (Exception ex) when (ex is not OperationCanceledException) { _pcShows = false; throw; }
@@ -186,7 +189,7 @@ public sealed class PhoneMusicService
     }
 
     /// <summary>The Music app's song (main thread). Null when nothing is loaded or access is gone.</summary>
-    private static PhoneMusicTrack? ReadNowPlaying()
+    internal static PhoneMusicTrack? ReadNowPlaying()
     {
         if (MPMediaLibrary.AuthorizationStatus != MPMediaLibraryAuthorizationStatus.Authorized)
             return null;
@@ -203,6 +206,6 @@ public sealed class PhoneMusicService
 #else
     private static Task<string?> AskForAccessAsync() => Task.FromResult<string?>("Only an iPhone can share its Music app song.");
 
-    private static PhoneMusicTrack? ReadNowPlaying() => null;
+    internal static PhoneMusicTrack? ReadNowPlaying() => null;
 #endif
 }

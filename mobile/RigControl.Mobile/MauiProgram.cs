@@ -75,6 +75,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<DeepLinkRouter>();
         builder.Services.AddSingleton<SpotifyConnection>();
         builder.Services.AddSingleton<DiscordDirect>();
+        builder.Services.AddSingleton<DrivingService>();
         builder.Services.AddSingleton<PhoneMusicService>();
         builder.Services.AddSingleton<AppShell>();
 

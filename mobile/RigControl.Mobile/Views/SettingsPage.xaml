@@ -80,6 +80,53 @@
                 </VerticalStackLayout>
             </Border>
 
+            <!-- Driving (CarPlay) -->
+            <Label Text="Driving" Style="{StaticResource Section}" IsVisible="{Binding Driving.Show}" />
+            <Border Style="{StaticResource Card}" IsVisible="{Binding Driving.Show}">
+                <VerticalStackLayout Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                        <Label Text="Driving card when CarPlay connects" VerticalOptions="Center" />
+                        <Switch Grid.Column="1" IsToggled="{Binding Driving.Enabled}" />
+                    </Grid>
+                    <Label Style="{StaticResource Muted}"
+                           Text="When this iPhone connects to CarPlay, your Discord status shows the car and the Music app song (signed in with Discord above). It needs location set to Always: GPS runs only while CarPlay is connected and stops when you unplug. Where you are is never sent anywhere. Please don't touch the phone while driving." />
+                    <Label Text="{Binding Driving.Status}" Style="{StaticResource Muted}" />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                        <Label Text="Show my speed on the card" VerticalOptions="Center" />
+                        <Switch Grid.Column="1" IsToggled="{Binding Driving.ShowSpeed}" />
+                    </Grid>
+                    <Label Style="{StaticResource Muted}" Text="Off by default: everyone who can see your Discord status would see your speed." />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                        <Label Text="Speed in" VerticalOptions="Center" />
+                        <Picker Grid.Column="1" ItemsSource="{Binding Driving.Units}" SelectedIndex="{Binding Driving.UnitIndex}" WidthRequest="110" />
+                    </Grid>
+
+                    <Label Text="Your cars" Margin="0,6,0,0" />
+                    <VerticalStackLayout Spacing="10" BindableLayout.ItemsSource="{Binding Driving.Cars}">
+                        <BindableLayout.EmptyView>
+                            <Label Text="A car is added here the first time you connect to it." Style="{StaticResource Muted}" />
+                        </BindableLayout.EmptyView>
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="vm:CarRow">
+                                <VerticalStackLayout Spacing="4">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                        <Button Text="{Binding Icon}" Command="{Binding NextIconCommand}" Style="{StaticResource Secondary}" WidthRequest="52" />
+                                        <Entry Grid.Column="1" Text="{Binding Name}" MaxLength="40" Placeholder="Car name" />
+                                    </Grid>
+                                    <Label Text="{Binding Detected}" Style="{StaticResource Muted}" />
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <Button Text="{Binding PickText}" Command="{Binding PickCommand}" Style="{StaticResource Secondary}" />
+                                        <Button Grid.Column="1" Text="Remove" Command="{Binding RemoveCommand}" Style="{StaticResource Secondary}" />
+                                    </Grid>
+                                </VerticalStackLayout>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+                    <Button Text="Add a car" Command="{Binding Driving.AddCarCommand}" Style="{StaticResource Secondary}" />
+                    <Label Text="{Binding Driving.Message}" Style="{StaticResource Muted}" IsVisible="{Binding Driving.Message, Converter={StaticResource NotEmpty}}" />
+                </VerticalStackLayout>
+            </Border>
+
             <!-- About -->
             <Label Text="About" Style="{StaticResource Section}" />
             <Border Style="{StaticResource Card}">
