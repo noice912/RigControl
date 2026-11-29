@@ -1,18 +1,17 @@
 using RigControl.Mobile.Core.Driving;
 using RigControl.Mobile.Core.Music;
-#if IOS && DISCORD_SDK
+#if DISCORD_SDK
 using System.Runtime.InteropServices;
-using RigControl.Mobile.Platforms.iOS;
 #endif
 
 namespace RigControl.Mobile.Services;
 
 /// <summary>
 /// "Sign in with Discord" on the phone: with Discord's official Social SDK the phone sets your Discord status itself,
-/// so the Music app song shows with no PC. You approve RigControl in the Discord app (or Discord's page); RigControl
-/// never sees your Discord password. The Discord sign-in (refresh token) is kept in this iPhone's Keychain only.
-/// iOS pauses apps in the background, so the song is shown while RigControl Mobile is open and cleared when it goes
-/// to the background. Only in iPhone builds made with the SDK (DISCORD_SDK) and a Discord app id.
+/// so the phone's song shows with no PC (the Music app on the iPhone, any player's media controls on Android). You approve RigControl in the Discord app (or Discord's page); RigControl
+/// never sees your Discord password. The Discord sign-in (refresh token) is kept in this phone's secure storage only.
+/// The song is shown while RigControl Mobile is open and cleared when it goes to the background (except a driving
+/// card). Only in builds made with the SDK (DISCORD_SDK) and a Discord app id.
 /// </summary>
 public sealed class DiscordDirect
 {
@@ -25,11 +24,16 @@ public sealed class DiscordDirect
     public static ulong AppId { get; } = ReadAppId();
 
     public static bool IsAvailable =>
-#if IOS && DISCORD_SDK
+#if DISCORD_SDK && ANDROID
+        AppId != 0 && SdkStarted;
+#elif DISCORD_SDK
         AppId != 0;
 #else
         false;
 #endif
+
+    /// <summary>Android: Discord's SDK was loaded and given the app's activity at start (MainActivity).</summary>
+    public static bool SdkStarted { get; set; }
 
     /// <summary>"off", "signing-in", "connecting", "ready" or "problem".</summary>
     public string State { get; private set; } = "off";
@@ -60,7 +64,7 @@ public sealed class DiscordDirect
         return ulong.TryParse(value, out var id) ? id : 0;
     }
 
-#if IOS && DISCORD_SDK
+#if DISCORD_SDK
     private unsafe DiscordSdk.Handle* _client;
     private IDispatcherTimer? _pump;
     private GCHandle _self;
@@ -264,7 +268,7 @@ public sealed class DiscordDirect
         try
         {
             DiscordSdk.Discord_Activity_SetType(&activity, DiscordSdk.ActivityListening);
-            using (var name = new DiscordSdk.Utf8("Apple Music"))
+            using (var name = new DiscordSdk.Utf8(song.App))
                 DiscordSdk.Discord_Activity_SetName(&activity, name.Value);
             using (var title = new DiscordSdk.Utf8(song.Title))
             {

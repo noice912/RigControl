@@ -4,7 +4,9 @@ using System.Text.Json.Nodes;
 namespace RigControl.Mobile.Core.Music;
 
 /// <summary>What the phone's Music app plays right now, as read on the phone (cleaned by <see cref="PhoneMusicPayload"/>).</summary>
-public sealed record PhoneMusicTrack(string? Title, string? Artist, string? Album, bool Playing, double Position, double Duration);
+/// <param name="App">The app playing it, when known (Android: "Spotify", "YouTube Music"...); null means Apple Music.</param>
+public sealed record PhoneMusicTrack(string? Title, string? Artist, string? Album, bool Playing, double Position, double Duration,
+    string? App = null);
 
 /// <summary>
 /// Builds presence.phoneMusic's arguments (docs/protocols/link.md): plain text trimmed and capped at 256 characters,

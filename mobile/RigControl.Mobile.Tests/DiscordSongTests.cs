@@ -57,3 +57,14 @@ public class DiscordSongTests
         Assert.True(gate.ShouldSend(null, Now.AddSeconds(31)));
     }
 }
+
+public class DiscordSongAppTests
+{
+    [Fact]
+    public void The_player_names_the_card_and_none_means_apple_music()
+    {
+        var now = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
+        Assert.Equal("Spotify", DiscordSong.From(new PhoneMusicTrack("Made Up Song", "Band", null, true, 1, 100, "Spotify"), now)!.App);
+        Assert.Equal("Apple Music", DiscordSong.From(new PhoneMusicTrack("Made Up Song", "Band", null, true, 1, 100), now)!.App);
+    }
+}

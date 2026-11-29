@@ -19,6 +19,23 @@ public class MainActivity : MauiAppCompatActivity
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
+#if DISCORD_SDK
+        // Discord's Social SDK opens its sign-in from this activity: hand it over before anything uses the SDK.
+        try
+        {
+            Java.Lang.JavaSystem.LoadLibrary("discord_partner_sdk");
+            var init = Android.Runtime.JNIEnv.FindClass("com/discord/socialsdk/DiscordSocialSdkInit");
+            var set = Android.Runtime.JNIEnv.GetStaticMethodID(init, "setEngineActivity", "(Landroid/app/Activity;)V");
+            Android.Runtime.JNIEnv.CallStaticVoidMethod(init, set, new Android.Runtime.JValue(this));
+            DiscordDirect.SdkStarted = true;
+        }
+        catch (Java.Lang.Throwable ex)
+        {
+            // Without it the sign-in can't work: it is simply not offered.
+            DiscordDirect.SdkStarted = false;
+            System.Diagnostics.Debug.WriteLine("[discord] the SDK couldn't start: " + ex.GetType().Name);
+        }
+#endif
         if (savedInstanceState is null)
             Forward(Intent);
     }

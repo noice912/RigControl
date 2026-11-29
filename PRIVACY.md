@@ -95,31 +95,37 @@ small relay (a Cloudflare Worker with Durable Objects, run by RigControl's autho
 ### The phone app (RigControl Mobile)
 
 - **Who it talks to:** the phone link relay (as above); only if you press "Connect Spotify", Spotify's own
-  sign-in page (`accounts.spotify.com`); and only if you press "Sign in with Discord" (iPhone), **Discord**
+  sign-in page (`accounts.spotify.com`); and only if you press "Sign in with Discord", **Discord**
   (`discord.com` and its servers, through Discord's own Social SDK). No other server, no analytics, no crash upload.
-- **Sign in with Discord (iPhone):** you approve RigControl in the Discord app or on Discord's page (scopes `openid`
-  and `sdk.social_layer_presence`); RigControl never sees your Discord password. While RigControl Mobile is open and
-  "Share my iPhone's Music app song" is on, the phone sends Discord the song's title, artist and times for your
-  status, and clears it when the app goes to the background. Discord's sign-in (a refresh token) is kept in the
-  iPhone's Keychain, on this iPhone only; "Sign out of Discord" deletes it. Discord's handling of it is covered by
+- **Sign in with Discord (iPhone and Android):** you approve RigControl in the Discord app or on Discord's page
+  (scopes `openid` and `sdk.social_layer_presence`); RigControl never sees your Discord password. While RigControl
+  Mobile is open and the song switch is on, the phone sends Discord the song's title, artist, the player's name and
+  times for your status, and clears it when the app goes to the background. Discord's sign-in (a refresh token) is
+  kept in the phone's secure storage (the iPhone's Keychain, Android's Keystore), on this phone only; "Sign out of
+  Discord" deletes it. Discord's handling of it is covered by
   Discord's privacy policy.
 - **What it keeps on the phone:** its link keys in the phone's secure storage (the iPhone's Keychain, Android's
   Keystore); the list of linked PCs (ids, names, the PCs' public keys, the relay address, when each was last seen) in
   the app's own settings. It keeps **no Spotify token**: the sign-in goes straight to your PCs. With "Sign in with
-  Discord", Discord's sign-in in the Keychain (see above).
+  Discord", Discord's sign-in in the phone's secure storage (see above).
 - **The camera** is used only to scan a PC's QR code while the "Link a PC" screen is open.
 - **The Music app song** is read only while the app is open and "Share my iPhone's Music app song" is on, or
   during a driving session (below).
-- **The driving card (iPhone, CarPlay):** off until you turn on Settings > Driving > "Driving card when CarPlay
-  connects", which asks for location set to "Always".
-  - GPS runs **only while the iPhone is connected to CarPlay**, and stops the moment it disconnects. "Always" is
-    needed only so the card keeps working while Maps or music is on the car's screen.
+- **Android: the song playing on the phone.** Android only lets an app see the music players if you allow it under
+  Settings > Notification access. With "Share the song playing on this phone" on, RigControl uses that only to read
+  the playing song's title, artist, album, times and the player app's name (Spotify, YouTube Music...), while the app
+  is open. Browsers are skipped, and only sessions that name an artist (music, not web pages or most videos) count. It never reads, keeps or sends your notifications. You can take the access back in the same place.
+- **The driving card (iPhone with CarPlay, Android with Android Auto):** off until you turn on Settings > Driving,
+  which asks for location set to "Always" ("Allow all the time" on Android).
+  - GPS runs **only while the phone is connected to CarPlay or Android Auto**, and stops the moment it disconnects.
+    "Always" is needed only so the card keeps working while Maps or music is on the car's screen. On Android, GPS
+    runs in a foreground service, so Android shows a notification while it does.
   - The phone uses GPS only to work out your **speed**, on the phone. Your speed goes onto your own Discord status
     **only if you turn on "Show my speed on the card"** (off by default), rounded to whole mph or km/h. Where you
     are (your position or route) is **never sent anywhere**: not to Discord, not to your PCs, not to the phone link
     relay, and it is not logged or kept.
-  - The card shows the car's name (the name CarPlay reports, or the name you gave it) and the Music app song. The
-    car names you save stay in the app's settings on the phone.
+  - The card shows the car's name (the name CarPlay reports, "Android Auto", or the name you gave it) and the
+    phone's song. The car names you save stay in the app's settings on the phone.
   - For the album cover on the card, the phone asks **Apple's public song search** (`itunes.apple.com`) for the
     song's title and artist, at most once every 10 seconds, and Discord shows the cover from Apple's image servers.
   - Everyone who can see your Discord status sees the card while you drive.

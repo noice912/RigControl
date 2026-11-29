@@ -1,10 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-	<application android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction_rules" android:icon="@mipmap/appicon" android:roundIcon="@mipmap/appicon_round" android:supportsRtl="true" android:label="RigControl"></application>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+	<application android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction_rules" android:icon="@mipmap/appicon" android:roundIcon="@mipmap/appicon_round" android:supportsRtl="true" android:label="RigControl">
+		<!-- Discord's voice-chat service (in its .aar, builds with the Discord sign-in only): not used, left out. -->
+		<service android:name="com.discord.socialsdk.ForegroundService" tools:node="remove" />
+		<!-- Android Auto: RigControl's car screen (Platforms/Android/CarScreen.cs). -->
+		<meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
+		<meta-data android:name="androidx.car.app.minCarApiLevel" android:value="1" />
+	</application>
 	<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 	<uses-permission android:name="android.permission.INTERNET" />
 	<!-- Only to read a PC's pairing QR code; asked for when "Scan the QR code" is tapped. -->
 	<uses-permission android:name="android.permission.CAMERA" />
 	<uses-feature android:name="android.hardware.camera" android:required="false" />
 	<uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+	<!-- The driving card (Android Auto): GPS speed only while Android Auto is connected, in a "location" foreground
+	     service with its notification. Asked for when "Driving card" is turned on in Settings. -->
+	<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+	<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+	<uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+	<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+	<uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+	<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+	<!-- Discord's Social SDK package (builds with the Discord sign-in) asks for these for voice chat, which RigControl doesn't use: left out. -->
+	<uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
+	<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" tools:node="remove" />
+	<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" tools:node="remove" />
+	<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" tools:node="remove" />
+	<uses-permission android:name="android.permission.BLUETOOTH" tools:node="remove" />
+	<uses-permission android:name="android.permission.BLUETOOTH_CONNECT" tools:node="remove" />
 </manifest>

@@ -112,6 +112,19 @@ AltStore tap **+** and pick the .ipa. AltStore re-signs it in the background whi
 
 RigControl's own installer is described in [src/RigControl.iPhone/README.md](../src/RigControl.iPhone/README.md).
 
+## Sign in with Discord (both phones)
+
+Builds given Discord's Social SDK (`-p:DiscordSdkDir=<folder> -p:DiscordAppId=<application id>`; the folder holds
+`discord_partner_sdk.xcframework` for the iPhone or `discord_partner_sdk.aar` for Android) can put the phone's song
+on Discord with no PC (`Services/DiscordDirect.cs`, `Services/DiscordSdk.cs`). The Discord application needs the
+Social SDK turned on, **Public Client** on, and the redirect `discord-<application id>:/authorize/callback`. The
+owner's cloud builds fetch the SDK from a private store with a read-only token (see `.github/workflows/mobile.yml`).
+
+- iPhone: the Music app song.
+- Android: the song any player shows in Android's media controls (Spotify, YouTube Music...), after the person
+  allows RigControl under Notification access (`Platforms/Android/MusicListener.cs`). Discord's voice-chat
+  permissions from its .aar are removed in `Platforms/Android/AndroidManifest.xml`.
+
 ## The driving card (CarPlay)
 
 When the iPhone connects to CarPlay, RigControl Mobile puts a "Driving" card on your Discord status: the car, the
@@ -127,6 +140,21 @@ on in Settings > Driving, which asks for location set to Always. How it works:
   song at once). GPS stops when CarPlay disconnects.
 - **Cars**: the first time a car connects it is saved under the name CarPlay reports; rename it, change its icon, or
   pick one car for "unknown cars" in Settings.
+
+### Android Auto
+
+The same card on Android (`Platforms/Android/DrivingService.Android.cs`): Android Auto is seen through the Car App
+Library's `CarConnection` ("projection"); GPS speed comes from Android's own location service in a foreground service
+of type "location" (`DrivingLocationService.cs`), started only while connected. Google Play services aren't used
+(their packages clash with .NET MAUI's AndroidX versions). Android Auto doesn't give apps the car's name, so the car
+is "Android Auto" until picked or renamed. Android 12 and later may refuse to start the GPS service while RigControl is
+in the background; then the card goes up without the speed, and GPS is tried again when RigControl (or its car
+screen) is opened. If RigControl's car screen is the first thing opened after the phone restarted, it starts watching
+for Android Auto itself.
+
+RigControl's screen in the car (`CarScreen.cs`, Car App Library templates: the driving card switch and "this car
+is") is declared as an **IoT** app. Android Auto shows apps that aren't from Google Play only with its developer
+setting **Unknown sources** on (Android Auto settings > tap Version 10 times > ⋮ > Developer settings).
 
 ### The optional CarPlay screen
 

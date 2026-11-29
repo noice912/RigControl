@@ -4,7 +4,7 @@
 # releases attach them by hand, after checking them.
 #
 # Rules this file keeps (the same as ci.yml):
-#   - One exception to "no secrets": the iPhone job's "Get Discord's Social SDK" step (owner builds only). Discord's
+#   - One exception to "no secrets": the "Get Discord's Social SDK" steps in both phone jobs (owner builds only). Discord's
 #     SDK isn't open source, so it isn't in this repository; that step fetches it with a read-only token kept as a
 #     secret, checks its SHA-256, and passes nothing secret on (the build steps never see the token). Without those
 #     secrets (forks) the app builds without "Sign in with Discord". See LICENSE-EXCEPTION-DISCORD.md.
@@ -67,17 +67,47 @@ jobs:
           # The runner has an Android SDK and JDK 17; this adds the exact platform and build tools if missing.
           dotnet build "../$PROJECT" -t:InstallAndroidDependencies -f net10.0-android \
             -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME_17_X64" -p:AcceptAndroidSDKLicenses=True
+      # "Sign in with Discord" on Android needs Discord's Social SDK (.aar; not open source, not in this repository).
+      - name: Get Discord's Social SDK (owner builds only)
+        env:
+          GH_TOKEN: ${{ secrets.DISCORD_SDK_TOKEN }}
+          SDK_REPO: ${{ secrets.DISCORD_SDK_REPO }}
+          APP_ID: ${{ secrets.DISCORD_PHONE_APP_ID }}
+          SDK_TAG: discord-social-sdk-1.11.24259
+          SDK_FILE: discord_partner_sdk-android-1.11.24259.zip
+          SDK_SHA256: ac91420dafe2755814874d22a43dee56b9486a04e91f6580e7c822a2d235f280
+        run: |
+          if [ -z "$GH_TOKEN" ] || [ -z "$SDK_REPO" ] || [ -z "$APP_ID" ]; then
+            echo "No Discord SDK for this build: the app is built without Sign in with Discord."
+            exit 0
+          fi
+          case "$APP_ID" in *[!0-9]*) echo "::error::The Discord app id isn't a number"; exit 1;; esac
+          d="$RUNNER_TEMP/discord-sdk"
+          mkdir -p "$d"
+          gh release download "$SDK_TAG" -R "$SDK_REPO" -p "$SDK_FILE" -D "$d"
+          echo "$SDK_SHA256  $d/$SDK_FILE" | sha256sum -c -
+          (cd "$d" && unzip -q "$SDK_FILE" && rm "$SDK_FILE")
+          [ -f "$d/discord_partner_sdk.aar" ] || { echo "::error::No .aar in the SDK file"; exit 1; }
+          echo "DISCORD_SDK_DIR=$d" >> "$GITHUB_ENV"
+          echo "DISCORD_APP_ID=$APP_ID" >> "$GITHUB_ENV"
       - name: Publish the .apk
         working-directory: mobile
         run: |
+          discord=()
+          if [ -n "${DISCORD_SDK_DIR:-}" ]; then discord=(-p:DiscordSdkDir="$DISCORD_SDK_DIR" -p:DiscordAppId="$DISCORD_APP_ID"); fi
           # One restore of the whole project graph first; the earlier steps restored parts of it for other targets.
-          dotnet restore "../$PROJECT" -p:Configuration=Release
+          dotnet restore "../$PROJECT" -p:Configuration=Release "${discord[@]}"
           dotnet publish "../$PROJECT" -f net10.0-android -c Release --no-restore \
             -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME_17_X64" \
-            -o "$RUNNER_TEMP/android"
+            -o "$RUNNER_TEMP/android" "${discord[@]}"
           # The build signs it with a throwaway debug key, so it installs; a release key comes later.
           apk=$(ls "$RUNNER_TEMP/android/"*-Signed.apk | head -n 1)
           cp "$apk" "$RUNNER_TEMP/RigControl-Mobile.apk"
+          if [ -n "${DISCORD_SDK_DIR:-}" ]; then
+            unzip -l "$RUNNER_TEMP/RigControl-Mobile.apk" > "$RUNNER_TEMP/apk-files.txt"
+            grep -q 'lib/arm64-v8a/libdiscord_partner_sdk.so' "$RUNNER_TEMP/apk-files.txt" || { echo "::error::The Discord SDK isn't inside the .apk"; exit 1; }
+            echo "Discord SDK embedded."
+          fi
           ls -l "$RUNNER_TEMP/RigControl-Mobile.apk"
           sha256sum "$RUNNER_TEMP/RigControl-Mobile.apk"
       - name: Checksum

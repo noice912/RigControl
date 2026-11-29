@@ -36,6 +36,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>The iPhone Music app switch is shown (iPhone only).</summary>
     public bool ShowAppleMusic { get; } = PhoneMusicService.IsAvailable;
 
+    public string MusicSwitchText { get; } = PhoneMusicService.SwitchText;
+
     [ObservableProperty] public partial bool ShareAppleMusic { get; set; }
     [ObservableProperty] public partial string? MusicMessage { get; set; }
 

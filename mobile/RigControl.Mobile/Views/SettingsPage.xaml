@@ -55,11 +55,11 @@
                     <!-- iPhone Music app -->
                     <VerticalStackLayout Spacing="10" IsVisible="{Binding ShowAppleMusic}">
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="0,6,0,0">
-                            <Label Text="Share my iPhone's Music app song" VerticalOptions="Center" />
+                            <Label Text="{Binding MusicSwitchText}" VerticalOptions="Center" />
                             <Switch Grid.Column="1" IsToggled="{Binding ShareAppleMusic}" />
                         </Grid>
                         <Label Style="{StaticResource Muted}"
-                               Text="Only while RigControl is open on this iPhone: the song is sent to your linked PCs every few seconds, and cleared when you leave the app." />
+                               Text="Only while RigControl is open on this phone: the song goes to Discord (signed in with Discord below) or to your linked PCs every few seconds, and is cleared when you leave the app." />
                         <Label Text="{Binding MusicMessage}" Style="{StaticResource Muted}" IsVisible="{Binding MusicMessage, Converter={StaticResource NotEmpty}}" />
                     </VerticalStackLayout>
 
@@ -71,7 +71,7 @@
                                    HorizontalTextAlignment="End" VerticalOptions="Center" LineBreakMode="TailTruncation" />
                         </Grid>
                         <Label Style="{StaticResource Muted}"
-                               Text="Sign in with Discord and this iPhone puts your Music app song on Discord itself, with your PC off. You approve RigControl in Discord; RigControl never sees your Discord password. iPhones pause apps in the background, so the song shows while RigControl is open." />
+                               Text="Sign in with Discord and this phone puts your song on Discord itself, with your PC off. You approve RigControl in Discord; RigControl never sees your Discord password. The song shows while RigControl is open." />
                         <Button Text="Sign in with Discord" Command="{Binding SignInDiscordCommand}" IsVisible="{Binding DiscordSignedOut}" />
                         <Button Text="Sign out of Discord" Style="{StaticResource Secondary}" Command="{Binding SignOutDiscordCommand}"
                                 IsVisible="{Binding DiscordSignedIn}" />
@@ -80,16 +80,16 @@
                 </VerticalStackLayout>
             </Border>
 
-            <!-- Driving (CarPlay) -->
+            <!-- Driving (CarPlay / Android Auto) -->
             <Label Text="Driving" Style="{StaticResource Section}" IsVisible="{Binding Driving.Show}" />
             <Border Style="{StaticResource Card}" IsVisible="{Binding Driving.Show}">
                 <VerticalStackLayout Spacing="10">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                        <Label Text="Driving card when CarPlay connects" VerticalOptions="Center" />
+                        <Label Text="{Binding Driving.SwitchText}" VerticalOptions="Center" />
                         <Switch Grid.Column="1" IsToggled="{Binding Driving.Enabled}" />
                     </Grid>
                     <Label Style="{StaticResource Muted}"
-                           Text="When this iPhone connects to CarPlay, your Discord status shows the car and the Music app song (signed in with Discord above). It needs location set to Always: GPS runs only while CarPlay is connected and stops when you unplug. Where you are is never sent anywhere. Please don't touch the phone while driving." />
+                           Text="{Binding Driving.Explain}" />
                     <Label Text="{Binding Driving.Status}" Style="{StaticResource Muted}" />
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                         <Label Text="Show my speed on the card" VerticalOptions="Center" />

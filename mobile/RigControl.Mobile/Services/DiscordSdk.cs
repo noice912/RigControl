@@ -2,7 +2,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace RigControl.Mobile.Platforms.iOS;
+namespace RigControl.Mobile.Services;
 
 /// <summary>
 /// The few functions of Discord's Social SDK (C API, discord_partner_sdk.framework, cdiscord.h 1.11) RigControl Mobile
@@ -13,7 +13,11 @@ namespace RigControl.Mobile.Platforms.iOS;
 /// </summary>
 internal static unsafe class DiscordSdk
 {
+#if IOS
     private const string Lib = "__Internal"; // the framework is linked into the app
+#else
+    private const string Lib = "discord_partner_sdk"; // libdiscord_partner_sdk.so from Discord's .aar
+#endif
 
     [StructLayout(LayoutKind.Sequential)]
     public struct Handle { public IntPtr Opaque; }

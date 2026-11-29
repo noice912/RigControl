@@ -54,6 +54,11 @@
     <PackageReference Include="ZXing.Net.Maui.Controls" Version="0.10.4" />
   </ItemGroup>
 
+  <!-- Android Auto (Car App Library) and GPS speed for the driving card (Platforms/Android). -->
+  <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+    <PackageReference Include="Xamarin.AndroidX.Car.App.App" Version="1.7.0.1" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\RigControl.Mobile.Core\RigControl.Mobile.Core.csproj" />
   </ItemGroup>
@@ -93,6 +98,20 @@
   </ItemGroup>
   <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'ios' or '$(EnableCarPlay)' != 'true'">
     <None Remove="Platforms/iOS/CarPlay.plist" />
+  </ItemGroup>
+
+  <!-- Android: the same SDK as an .aar (its C library plus a small Java part), not bound to C#: RigControl calls the C
+       functions directly (Services/DiscordSdk.cs) and hands Discord the app's activity at start (MainActivity). -->
+  <PropertyGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android' and '$(DiscordSdkDir)' != '' and Exists('$(DiscordSdkDir)/discord_partner_sdk.aar')">
+    <DefineConstants>$(DefineConstants);DISCORD_SDK</DefineConstants>
+    <AndroidManifestPlaceholders>discordScheme=discord-$(DiscordAppId)</AndroidManifestPlaceholders>
+  </PropertyGroup>
+  <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android' and '$(DiscordSdkDir)' != '' and Exists('$(DiscordSdkDir)/discord_partner_sdk.aar')">
+    <AndroidLibrary Include="$(DiscordSdkDir)/discord_partner_sdk.aar" Bind="false" />
+    <AndroidManifestOverlay Include="Platforms/Android/DiscordManifest.xml" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Remove="Platforms/Android/DiscordManifest.xml" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(DiscordAppId)' != ''">

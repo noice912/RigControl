@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Merged into the Android manifest only in builds with Discord's Social SDK (see RigControl.Mobile.csproj).
+     Discord's sign-in comes back to the app as discord-<application id>:/authorize/callback, which Discord's own
+     AuthenticationActivity (inside its .aar) handles. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+	<application>
+		<activity android:name="com.discord.socialsdk.AuthenticationActivity" android:exported="true">
+			<intent-filter>
+				<action android:name="android.intent.action.VIEW" />
+				<category android:name="android.intent.category.DEFAULT" />
+				<category android:name="android.intent.category.BROWSABLE" />
+				<data android:scheme="${discordScheme}" />
+			</intent-filter>
+		</activity>
+	</application>
+</manifest>

@@ -5,7 +5,7 @@ namespace RigControl.Mobile.Core.Music;
 /// when it started and ends, in Unix milliseconds (null when the length isn't known). Texts are cleaned like
 /// presence.phoneMusic's (trimmed, at most 128 characters, which is Discord's limit for these fields).
 /// </summary>
-public sealed record DiscordSong(string Title, string? Artist, string? Album, long? StartMs, long? EndMs)
+public sealed record DiscordSong(string Title, string? Artist, string? Album, long? StartMs, long? EndMs, string App = "Apple Music")
 {
     public const int MaxText = 128;
 
@@ -29,7 +29,9 @@ public sealed record DiscordSong(string Title, string? Artist, string? Album, lo
             start = now.ToUnixTimeMilliseconds() - (long)(Math.Min(position, duration) * 1000);
             end = start + (long)(duration * 1000);
         }
-        return new DiscordSong(title, artist.Length > 0 ? artist : null, album.Length > 0 ? album : null, start, end);
+        var app = Cut(PhoneMusicPayload.Clean(track.App));
+        return new DiscordSong(title, artist.Length > 0 ? artist : null, album.Length > 0 ? album : null, start, end,
+            app.Length >= 2 ? app : "Apple Music");
     }
 
     private static string Cut(string s)

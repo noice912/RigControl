@@ -10,7 +10,7 @@ namespace RigControl.Mobile.Services;
 /// <summary>
 /// "Share my iPhone's Music app song": while the switch is on and the app is in the foreground, reads what the Music
 /// app plays every few seconds and feeds it to the linked PCs (PhoneMusicFeeder: on change, else every 15 s). Going
-/// to the background or switching off sends "nothing playing". iPhone only; on Android it is never available.
+/// to the background or switching off sends "nothing playing". iPhone: the Music app; Android: the media controls.
 /// </summary>
 public sealed class PhoneMusicService
 {
@@ -40,10 +40,18 @@ public sealed class PhoneMusicService
 
     /// <summary>Whether this phone can share its Music app song at all.</summary>
     public static bool IsAvailable =>
-#if IOS
+#if IOS || ANDROID
         true;
 #else
         false;
+#endif
+
+    /// <summary>What the switch says on this phone.</summary>
+    public static string SwitchText =>
+#if ANDROID
+        "Share the song playing on this phone";
+#else
+        "Share my iPhone's Music app song";
 #endif
 
     public bool Enabled => IsAvailable && _settings.ShareAppleMusic;
@@ -203,8 +211,23 @@ public sealed class PhoneMusicService
         return new PhoneMusicTrack(item.Title, item.Artist, item.AlbumTitle,
             state == MPMusicPlaybackState.Playing, player.CurrentPlaybackTime, item.PlaybackDuration);
     }
+#elif ANDROID
+    /// <summary>
+    /// Android: reading other apps' songs needs "Notification access" for RigControl (Android's rule for seeing the
+    /// media players). RigControl reads only the players' song, artist, album and times, never notifications.
+    /// </summary>
+    private static Task<string?> AskForAccessAsync()
+    {
+        if (Platforms.Android.MusicListener.Allowed())
+            return Task.FromResult<string?>(null);
+        Platforms.Android.MusicListener.OpenSettings();
+        return Task.FromResult<string?>("Allow RigControl in Notification access (just opened), then turn this on again. RigControl only reads which song your music app plays. "
+            + "If the switch there is greyed out (Android 13 and later, app installed from a file): open App info for RigControl, tap ⋮ > Allow restricted settings, then try again.");
+    }
+
+    internal static PhoneMusicTrack? ReadNowPlaying() => Platforms.Android.MusicListener.NowPlaying();
 #else
-    private static Task<string?> AskForAccessAsync() => Task.FromResult<string?>("Only an iPhone can share its Music app song.");
+    private static Task<string?> AskForAccessAsync() => Task.FromResult<string?>("This phone can't share its song.");
 
     internal static PhoneMusicTrack? ReadNowPlaying() => null;
 #endif
