@@ -121,7 +121,18 @@ public sealed class DiscordDirect
     }
 
     /// <summary>Reconnects with the kept sign-in (no prompt), if there is one.</summary>
+    private readonly SemaphoreSlim _connecting = new(1, 1);
+
     private async Task ConnectWithKeptSignInAsync()
+    {
+        // One reconnect at a time (on screen again and the background retry can meet).
+        if (!await _connecting.WaitAsync(0))
+            return;
+        try { await ConnectOnceAsync(); }
+        finally { _connecting.Release(); }
+    }
+
+    private async Task ConnectOnceAsync()
     {
         if (!IsAvailable || State is "signing-in" or "connecting" or "ready")
             return;
@@ -152,7 +163,7 @@ public sealed class DiscordDirect
                 Set("problem", "Discord no longer accepts this phone's sign-in. Sign in with Discord again.");
             }
             else
-                Set("problem", "Couldn't connect to Discord (" + (ex is TimeoutException ? "no answer" : ex.Message) + "). It tries again when you open RigControl.");
+                Set("problem", "Couldn't connect to Discord (" + (ex is TimeoutException ? "no answer" : ex.Message) + "). It tries again when you open RigControl (or within a minute, if kept running in the background).");
         }
     }
 
@@ -170,7 +181,7 @@ public sealed class DiscordDirect
     public Task PauseAsync()
     {
         _inBackground = true;
-        return Driving ? Task.CompletedTask : DisconnectAsync();
+        return Driving || BackgroundKeeper.Active ? Task.CompletedTask : DisconnectAsync();
     }
 
     /// <summary>
@@ -193,7 +204,8 @@ public sealed class DiscordDirect
             });
             if (!wasDriving)
                 return;
-            if (_inBackground)
+            // In the background the connection closes, unless RigControl is kept running (the song card carries on).
+            if (_inBackground && !BackgroundKeeper.Active)
                 await DisconnectAsync();
             else
                 await MainThread.InvokeOnMainThreadAsync(() => { unsafe { if (_client is not null) DiscordSdk.Discord_Client_ClearRichPresence(_client); } });
@@ -223,6 +235,7 @@ public sealed class DiscordDirect
     }
 
     private readonly DrivingCardGate _drivingGate = new();
+    private DateTimeOffset _lastReconnect = DateTimeOffset.MinValue;
     private bool _artRefused; // Discord refused an album cover address once: covers are left off from then on
     private DrivingCard? _lastCard;
 
@@ -244,6 +257,12 @@ public sealed class DiscordDirect
     /// <summary>What the Music app plays (null: nothing). Sent when it changed (see DiscordSongGate).</summary>
     public Task ReportAsync(PhoneMusicTrack? track)
     {
+        if (State is "off" or "problem" && BackgroundKeeper.Active && DateTimeOffset.UtcNow - _lastReconnect > TimeSpan.FromMinutes(1))
+        {
+            // Kept running in the background and the connection dropped: reconnect with the kept sign-in (once a minute).
+            _lastReconnect = DateTimeOffset.UtcNow;
+            _ = ConnectWithKeptSignInAsync();
+        }
         if (State != "ready" || Driving)
             return Task.CompletedTask;
         var song = DiscordSong.From(track, DateTimeOffset.UtcNow);

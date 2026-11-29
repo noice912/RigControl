@@ -62,7 +62,7 @@
 	<key>NSAppleMusicUsageDescription</key>
 	<string>RigControl shows the song playing in the Music app on your Discord status, through your PC.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>RigControl uses your speed only while CarPlay is connected, to show it on your own Discord status if you turn that on. Where you are is never sent anywhere.</string>
+	<string>Used for your speed while CarPlay is connected (shown on your Discord status only if you turn that on), and, if you turn on "Keep my Discord status in the background", as a rough low-power session that keeps RigControl running. Where you are is never read or sent anywhere.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Choose Always so the driving card keeps working while Maps or music is on the car's screen. GPS runs only while CarPlay is connected and stops when you unplug; where you are is never sent anywhere.</string>
 	<key>UIBackgroundModes</key>

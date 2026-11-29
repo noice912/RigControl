@@ -94,7 +94,8 @@ public sealed class PhoneMusicService
 
     private async Task UpdateAsync()
     {
-        var want = Enabled && _foreground;
+        // In the background only while RigControl is kept running ("Keep my Discord status in the background").
+        var want = Enabled && (_foreground || BackgroundKeeper.Active);
         Task stopping;
         lock (_gate)
         {

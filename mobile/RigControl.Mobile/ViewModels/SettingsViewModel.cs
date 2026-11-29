@@ -62,9 +62,45 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>Settings > Driving (CarPlay).</summary>
     public DrivingSettings Driving { get; }
 
-    public SettingsViewModel(AppSettings settings, ILinkService link, SpotifyConnection spotify, PhoneMusicService music, DiscordDirect discord,
-        DrivingService driving)
+    private readonly BackgroundKeeper _keeper;
+    private bool _settingKeep;
+
+    [ObservableProperty] public partial bool KeepRunning { get; set; }
+    [ObservableProperty] public partial string? KeepMessage { get; set; }
+
+    public string KeepRunningExplain { get; } =
+#if ANDROID
+        "Keeps RigControl running after you leave it (until you swipe it away), so your song stays on Discord. Android shows a permanent notification while it does.";
+#else
+        "Keeps RigControl running after you leave it (until you swipe it away), so your song stays on Discord. iOS only allows that for a few things, so RigControl uses rough location (cell towers and Wi-Fi, no GPS) to stay awake: it never reads or sends where you are, iOS shows its location arrow, and it uses some battery.";
+#endif
+
+    partial void OnKeepRunningChanged(bool value)
     {
+        if (_settingKeep)
+            return;
+        _ = ApplyKeep(value);
+    }
+
+    private async Task ApplyKeep(bool on)
+    {
+        KeepMessage = null;
+        var problem = await _keeper.SetEnabledAsync(on);
+        if (problem is null)
+            return;
+        KeepMessage = problem;
+        _settingKeep = true;
+        KeepRunning = false;
+        _settingKeep = false;
+    }
+
+    public SettingsViewModel(AppSettings settings, ILinkService link, SpotifyConnection spotify, PhoneMusicService music, DiscordDirect discord,
+        DrivingService driving, BackgroundKeeper keeper)
+    {
+        _keeper = keeper;
+        _settingKeep = true;
+        KeepRunning = settings.KeepRunning;
+        _settingKeep = false;
         Driving = new DrivingSettings(settings, driving);
         _settings = settings;
         _spotify = spotify;

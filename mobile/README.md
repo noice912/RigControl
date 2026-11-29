@@ -125,6 +125,13 @@ owner's cloud builds fetch the SDK from a private store with a read-only token (
   allows RigControl under Notification access (`Platforms/Android/MusicListener.cs`). Discord's voice-chat
   permissions from its .aar are removed in `Platforms/Android/AndroidManifest.xml`.
 
+## Keep my Discord status in the background
+
+`Services/BackgroundKeeper.cs` (+ `Platforms/iOS`, `Platforms/Android`): off by default. iPhone: a low-power
+`CLLocationManager` session (3 km accuracy, background updates, started while the app is on screen so "While Using"
+is enough; readings are ignored) keeps the app running, so the song and the Discord connection carry on in the
+background. Android: `KeepRunningService`, a foreground service of type `specialUse` with a permanent notification.
+
 ## The driving card (CarPlay)
 
 When the iPhone connects to CarPlay, RigControl Mobile puts a "Driving" card on your Discord status: the car, the

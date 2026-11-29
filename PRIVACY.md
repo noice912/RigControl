@@ -115,6 +115,11 @@ small relay (a Cloudflare Worker with Durable Objects, run by RigControl's autho
   Settings > Notification access. With "Share the song playing on this phone" on, RigControl uses that only to read
   the playing song's title, artist, album, times and the player app's name (Spotify, YouTube Music...), while the app
   is open. Browsers are skipped, and only sessions that name an artist (music, not web pages or most videos) count. It never reads, keeps or sends your notifications. You can take the access back in the same place.
+- **Keep my Discord status in the background:** off until you turn it on. It keeps RigControl Mobile running after
+  you leave it (until you swipe it away), so your song stays on Discord. On the iPhone, iOS only allows that for a
+  few things, so RigControl runs a low-power location session (about 3 km accuracy: cell towers and Wi-Fi, no GPS);
+  RigControl never reads, keeps or sends the location, and iOS shows its location arrow while it runs. On Android it
+  is a foreground service with a permanent notification and no location.
 - **The driving card (iPhone with CarPlay, Android with Android Auto):** off until you turn on Settings > Driving,
   which asks for location set to "Always" ("Allow all the time" on Android).
   - GPS runs **only while the phone is connected to CarPlay or Android Auto**, and stops the moment it disconnects.

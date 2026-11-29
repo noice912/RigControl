@@ -14,6 +14,14 @@ public sealed class AppSettings
     private const string ShareAppleMusicKey = "music.shareAppleMusic";
     private const string SpotifyConnectedToKey = "music.spotifyConnectedTo";
     private const string DrivingKey = "driving.enabled";
+    private const string KeepRunningKey = "discord.keepRunning";
+
+    /// <summary>"Keep my Discord status in the background" is on (BackgroundKeeper).</summary>
+    public bool KeepRunning
+    {
+        get => Preferences.Default.Get(KeepRunningKey, false);
+        set => Preferences.Default.Set(KeepRunningKey, value);
+    }
     private const string ShowSpeedKey = "driving.showSpeed";
     private const string SpeedUnitKey = "driving.unit";
     private const string CarsKey = "driving.cars";
