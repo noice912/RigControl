@@ -381,7 +381,7 @@ public sealed class DiscordDirect
         var haveAssets = false;
         try
         {
-            DiscordSdk.Discord_Activity_SetType(&activity, DiscordSdk.ActivityPlaying);
+            DiscordSdk.Discord_Activity_SetType(&activity, card.Listening ? DiscordSdk.ActivityListening : DiscordSdk.ActivityPlaying);
             using (var name = new DiscordSdk.Utf8(card.Name))
                 DiscordSdk.Discord_Activity_SetName(&activity, name.Value);
             using (var details = new DiscordSdk.Utf8(card.Details))

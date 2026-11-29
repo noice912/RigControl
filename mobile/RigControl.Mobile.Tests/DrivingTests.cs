@@ -87,6 +87,8 @@ public class DrivingCardTests
     {
         var hidden = DrivingCardText.Build(Civic, 26.8224, false, SpeedUnit.Mph, Song, "https://a/b.jpg", 1);
         Assert.Equal("🚗 My Civic", hidden.Details);
+        Assert.True(hidden.Listening);
+        Assert.Equal("Apple Music", hidden.Name);
         Assert.Equal("♪ Made Up Song — Some Band", hidden.State);
         Assert.Equal("https://a/b.jpg", hidden.ArtUrl);
         var shown = DrivingCardText.Build(Civic, 26.8224, true, SpeedUnit.Mph, Song, null, 1);
@@ -99,6 +101,7 @@ public class DrivingCardTests
     {
         var c = DrivingCardText.Build(null, null, true, SpeedUnit.Mph, Song with { Playing = false }, "https://a/b.jpg", 1);
         Assert.Equal("Driving", c.Name);
+        Assert.False(c.Listening);
         Assert.Equal("🚗 Driving", c.Details);
         Assert.Null(c.State);
         Assert.Null(c.ArtUrl); // no art without a song

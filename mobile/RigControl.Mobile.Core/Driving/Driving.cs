@@ -124,7 +124,8 @@ public static class CarMatcher
 }
 
 /// <summary>What the driving card says on Discord.</summary>
-public sealed record DrivingCard(string Name, string Details, string? State, string? ArtUrl, long StartMs);
+/// <param name="Listening">A song plays: "Listening to {Name}" (the music app); else "Playing Driving".</param>
+public sealed record DrivingCard(string Name, string Details, string? State, string? ArtUrl, long StartMs, bool Listening = false);
 
 /// <summary>
 /// The driving card: "Driving" with the car on the first line, then the song. The speed is shown only when the
@@ -146,7 +147,11 @@ public static class DrivingCardText
             var artist = PhoneMusicPayload.Clean(song.Artist);
             state = Cut("♪ " + title + (artist.Length > 0 ? " — " + artist : ""));
         }
-        return new DrivingCard("Driving", Cut(details), state, state is null ? null : artUrl, startMs);
+        if (state is null)
+            return new DrivingCard("Driving", Cut(details), null, null, startMs);
+        // With a song: "Listening to Apple Music" (or the app playing it), the car below.
+        var app = PhoneMusicPayload.Clean(song!.App);
+        return new DrivingCard(app.Length >= 2 ? Cut(app) : "Apple Music", Cut(details), state, artUrl, startMs, Listening: true);
     }
 
     private static string Cut(string s)
