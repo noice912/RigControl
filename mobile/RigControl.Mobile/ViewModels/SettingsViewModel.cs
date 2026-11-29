@@ -240,7 +240,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         };
         if (_discord.Message is { } m)
             DiscordMessage = m;
+        DiscordArt = _discord.ArtStatus;
     }
+
+    [ObservableProperty] public partial string? DiscordArt { get; set; }
 
     private void ShowSpotify()
     {

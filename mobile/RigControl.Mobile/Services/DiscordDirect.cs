@@ -236,8 +236,39 @@ public sealed class DiscordDirect
 
     private readonly DrivingCardGate _drivingGate = new();
     private DateTimeOffset _lastReconnect = DateTimeOffset.MinValue;
-    private bool _artRefused; // Discord refused an album cover address once: covers are left off from then on
+    private readonly HashSet<string> _refusedArt = new(StringComparer.Ordinal); // covers Discord didn't take
+    private string? _lastArt;     // the cover on the card sent last
     private DrivingCard? _lastCard;
+    private DiscordSong? _lastSong;
+    private readonly Core.Driving.AlbumArtLookup _art = new(new HttpClient { Timeout = TimeSpan.FromSeconds(15) });
+
+    /// <summary>The album cover of the card: "shown", "not found", or what Discord said when it refused it.</summary>
+    public string? ArtStatus { get; private set; }
+
+    private void SetArtStatus(string? status)
+    {
+        if (status == ArtStatus)
+            return;
+        ArtStatus = status;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Adds the album cover as the card's picture (main thread); false when there is none to add.</summary>
+    private unsafe bool AddArt(DiscordSdk.Handle* activity, string? url, DiscordSdk.Handle* assets)
+    {
+        _lastArt = null;
+        if (url is null || _refusedArt.Contains(url))
+            return false;
+        DiscordSdk.Discord_ActivityAssets_Init(assets);
+        using (var u = new DiscordSdk.Utf8(url))
+        {
+            var v = u.Value;
+            DiscordSdk.Discord_ActivityAssets_SetLargeImage(assets, &v);
+        }
+        DiscordSdk.Discord_Activity_SetAssets(activity, assets);
+        _lastArt = url;
+        return true;
+    }
 
     private Task DisconnectAsync() => MainThread.InvokeOnMainThreadAsync(() =>
     {
@@ -265,25 +296,38 @@ public sealed class DiscordDirect
         }
         if (State != "ready" || Driving)
             return Task.CompletedTask;
+        return ReportSongAsync(track);
+    }
+
+    private async Task ReportSongAsync(PhoneMusicTrack? track)
+    {
         var song = DiscordSong.From(track, DateTimeOffset.UtcNow);
+        if (song is not null)
+        {
+            // The album cover as the card's picture (Apple's song search; remembered per song).
+            var art = await _art.FindAsync(song.Title, song.Artist);
+            song = song with { ArtUrl = art };
+        }
         if (!_gate.ShouldSend(song, DateTimeOffset.UtcNow))
-            return Task.CompletedTask;
-        return MainThread.InvokeOnMainThreadAsync(() => Show(song));
+            return;
+        await MainThread.InvokeOnMainThreadAsync(() => Show(song));
     }
 
     private unsafe void Show(DiscordSong? song)
     {
         if (_client is null)
             return;
+        _lastSong = song;
         if (song is null)
         {
             DiscordSdk.Discord_Client_ClearRichPresence(_client);
             return;
         }
-        DiscordSdk.Handle activity;
+        DiscordSdk.Handle activity, assets = default;
         DiscordSdk.Discord_Activity_Init(&activity);
         DiscordSdk.Handle times = default;
         var haveTimes = false;
+        var haveArt = false;
         try
         {
             DiscordSdk.Discord_Activity_SetType(&activity, DiscordSdk.ActivityListening);
@@ -310,10 +354,15 @@ public sealed class DiscordDirect
                 DiscordSdk.Discord_ActivityTimestamps_SetEnd(&times, (ulong)end);
                 DiscordSdk.Discord_Activity_SetTimestamps(&activity, &times);
             }
-            DiscordSdk.Discord_Client_UpdateRichPresence(_client, &activity, &OnPresenceSet, &FreeNothing, IntPtr.Zero);
+            haveArt = AddArt(&activity, song.ArtUrl, &assets);
+            if (song.ArtUrl is null)
+                SetArtStatus("No album cover found for this song on Apple's song search.");
+            DiscordSdk.Discord_Client_UpdateRichPresence(_client, &activity, &OnCardSet, &FreeNothing, GCHandle.ToIntPtr(_self));
         }
         finally
         {
+            if (haveArt)
+                DiscordSdk.Discord_ActivityAssets_Drop(&assets);
             if (haveTimes)
                 DiscordSdk.Discord_ActivityTimestamps_Drop(&times);
             DiscordSdk.Discord_Activity_Drop(&activity);
@@ -350,19 +399,10 @@ public sealed class DiscordDirect
             DiscordSdk.Discord_Activity_SetStatusDisplayType(&activity, &display);
             DiscordSdk.Discord_ActivityTimestamps_SetStart(&times, (ulong)card.StartMs);
             DiscordSdk.Discord_Activity_SetTimestamps(&activity, &times);
-            if (card.ArtUrl is { } art && !_artRefused)
-            {
-                DiscordSdk.Discord_ActivityAssets_Init(&assets);
-                haveAssets = true;
-                using (var u = new DiscordSdk.Utf8(art))
-                {
-                    var v = u.Value;
-                    DiscordSdk.Discord_ActivityAssets_SetLargeImage(&assets, &v);
-                }
-                DiscordSdk.Discord_Activity_SetAssets(&activity, &assets);
-            }
-            DiscordSdk.Discord_Client_UpdateRichPresence(_client, &activity, &OnDrivingSet, &FreeNothing,
-                haveAssets ? GCHandle.ToIntPtr(_self) : IntPtr.Zero);
+            haveAssets = AddArt(&activity, card.ArtUrl, &assets);
+            if (card.State is not null && card.ArtUrl is null)
+                SetArtStatus("No album cover found for this song on Apple's song search.");
+            DiscordSdk.Discord_Client_UpdateRichPresence(_client, &activity, &OnCardSet, &FreeNothing, GCHandle.ToIntPtr(_self));
         }
         finally
         {
@@ -373,17 +413,34 @@ public sealed class DiscordDirect
         }
     }
 
-    /// <summary>A card with an album cover was refused: Discord didn't take the cover's address, so send it without.</summary>
+    /// <summary>
+    /// Discord's answer to a card. With a cover: "shown"; refused: that cover is left off (said in Settings) and the
+    /// card is sent again without it.
+    /// </summary>
     [UnmanagedCallersOnly]
-    private static unsafe void OnDrivingSet(DiscordSdk.Handle* result, IntPtr ud)
+    private static unsafe void OnCardSet(DiscordSdk.Handle* result, IntPtr ud)
     {
         var problem = DiscordSdk.TakeResult(result);
-        if (problem is null || !problem.Refused || ud == IntPtr.Zero || GCHandle.FromIntPtr(ud).Target is not DiscordDirect me)
+        if (ud == IntPtr.Zero || GCHandle.FromIntPtr(ud).Target is not DiscordDirect me)
             return;
-        System.Diagnostics.Debug.WriteLine("[discord] driving card with a cover not set: " + problem.Message);
-        me._artRefused = true;
-        if (me.Driving && me._lastCard is { } card)
-            MainThread.BeginInvokeOnMainThread(() => { if (me.Driving) me.ShowCard(card); });
+        if (problem is null)
+        {
+            if (me._lastArt is not null)
+                me.SetArtStatus("Album cover shown.");
+            return;
+        }
+        System.Diagnostics.Debug.WriteLine("[discord] card not set: " + problem.Message);
+        if (me._lastArt is not { } art)
+            return;
+        me._refusedArt.Add(art);
+        me.SetArtStatus("Discord didn't take the album cover: " + problem.Message);
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            if (me.Driving && me._lastCard is { } card)
+                me.ShowCard(card);
+            else if (!me.Driving && me._lastSong is { } song)
+                me.Show(song);
+        });
     }
 
     // ---------------------------------------------------------------- the SDK's steps (main thread)

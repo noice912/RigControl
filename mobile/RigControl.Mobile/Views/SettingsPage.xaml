@@ -76,6 +76,7 @@
                         <Button Text="Sign out of Discord" Style="{StaticResource Secondary}" Command="{Binding SignOutDiscordCommand}"
                                 IsVisible="{Binding DiscordSignedIn}" />
                         <Label Text="{Binding DiscordMessage}" Style="{StaticResource Muted}" IsVisible="{Binding DiscordMessage, Converter={StaticResource NotEmpty}}" />
+                        <Label Text="{Binding DiscordArt}" Style="{StaticResource Muted}" IsVisible="{Binding DiscordArt, Converter={StaticResource NotEmpty}}" />
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="0,6,0,0">
                             <Label Text="Keep my Discord status in the background" VerticalOptions="Center" />
                             <Switch Grid.Column="1" IsToggled="{Binding KeepRunning}" />
