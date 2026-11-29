@@ -7,9 +7,6 @@
 		<service android:name="io.github.rigcontrol.mobile.KeepRunningService" android:exported="false" android:foregroundServiceType="specialUse">
 			<property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Keeps the person's Discord status (the song they play) up while the app is in the background, as they chose in Settings." />
 		</service>
-		<!-- Android Auto: RigControl's car screen (Platforms/Android/CarScreen.cs). -->
-		<meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
-		<meta-data android:name="androidx.car.app.minCarApiLevel" android:value="1" />
 	</application>
 	<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 	<uses-permission android:name="android.permission.INTERNET" />
@@ -17,13 +14,9 @@
 	<uses-permission android:name="android.permission.CAMERA" />
 	<uses-feature android:name="android.hardware.camera" android:required="false" />
 	<uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
-	<!-- The driving card (Android Auto): GPS speed only while Android Auto is connected, in a "location" foreground
-	     service with its notification. Asked for when "Driving card" is turned on in Settings. -->
-	<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-	<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-	<uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+	<!-- Foreground services: "Keep my Discord status in the background" (and, in builds with the car features, the
+	     driving card's GPS; its permissions are in Platforms/Android/DrivingManifest.xml). -->
 	<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-	<uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
 	<uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 	<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 	<!-- Discord's Social SDK package (builds with the Discord sign-in) asks for these for voice chat, which RigControl doesn't use: left out. -->

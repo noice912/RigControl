@@ -17,6 +17,11 @@ name: Mobile
 
 on:
   workflow_dispatch:
+    inputs:
+      driving:
+        description: 'Include the car features (driving card with CarPlay / Android Auto): development builds only'
+        type: boolean
+        default: false
   push:
     tags: ['v*']
 
@@ -38,6 +43,8 @@ env:
   # Must match mobile/global.json.
   SDK_VERSION: '10.0.404'
   PROJECT: mobile/RigControl.Mobile/RigControl.Mobile.csproj
+  # The car features: only when asked for (development builds); tag builds and plain runs are without them.
+  ENABLE_DRIVING: ${{ inputs.driving && 'true' || 'false' }}
 
 jobs:
   # ------------------------------------------------------------------ Android (.apk)
@@ -93,8 +100,8 @@ jobs:
       - name: Publish the .apk
         working-directory: mobile
         run: |
-          discord=()
-          if [ -n "${DISCORD_SDK_DIR:-}" ]; then discord=(-p:DiscordSdkDir="$DISCORD_SDK_DIR" -p:DiscordAppId="$DISCORD_APP_ID"); fi
+          discord=(-p:EnableDriving="$ENABLE_DRIVING")
+          if [ -n "${DISCORD_SDK_DIR:-}" ]; then discord+=(-p:DiscordSdkDir="$DISCORD_SDK_DIR" -p:DiscordAppId="$DISCORD_APP_ID"); fi
           # One restore of the whole project graph first; the earlier steps restored parts of it for other targets.
           dotnet restore "../$PROJECT" -p:Configuration=Release "${discord[@]}"
           dotnet publish "../$PROJECT" -f net10.0-android -c Release --no-restore \
@@ -192,8 +199,8 @@ jobs:
       - name: Build for iPhone, without signing
         working-directory: mobile
         run: |
-          discord=()
-          if [ -n "${DISCORD_SDK_DIR:-}" ]; then discord=(-p:DiscordSdkDir="$DISCORD_SDK_DIR" -p:DiscordAppId="$DISCORD_APP_ID"); fi
+          discord=(-p:EnableDriving="$ENABLE_DRIVING")
+          if [ -n "${DISCORD_SDK_DIR:-}" ]; then discord+=(-p:DiscordSdkDir="$DISCORD_SDK_DIR" -p:DiscordAppId="$DISCORD_APP_ID"); fi
           # Only the iPhone target is restored, so the Mac needs only the iOS workload.
           dotnet restore "../$PROJECT" -r ios-arm64 -p:MobileOnly=ios -p:Configuration=Release "${discord[@]}"
           dotnet build "../$PROJECT" -f net10.0-ios -c Release -p:MobileOnly=ios --no-restore \
@@ -268,7 +275,7 @@ jobs:
           if ! gh release view mobile-dev >/dev/null 2>&1; then
             gh release create mobile-dev --prerelease --title "RigControl Mobile (test builds)" --notes "Test builds of the phone app. Not a release." --target "$GITHUB_SHA"
           fi
-          gh release edit mobile-dev --notes "Test builds of the phone app from ${GITHUB_SHA} (run ${GITHUB_RUN_ID}). Not a release."
+          gh release edit mobile-dev --notes "Test builds of the phone app from ${GITHUB_SHA} (run ${GITHUB_RUN_ID}, car features: ${ENABLE_DRIVING}). Not a release."
           gh release upload mobile-dev "${files[@]}" --clobber
       - name: Delete this run's cache entries
         if: always()

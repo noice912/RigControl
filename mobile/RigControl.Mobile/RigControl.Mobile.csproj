@@ -54,9 +54,23 @@
     <PackageReference Include="ZXing.Net.Maui.Controls" Version="0.10.4" />
   </ItemGroup>
 
-  <!-- Android Auto (Car App Library) and GPS speed for the driving card (Platforms/Android). -->
-  <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+  <!--
+    The car features (the driving card with CarPlay / Android Auto, RigControl's Android Auto screen): only with
+    -p:EnableDriving=true. Development builds have them; the public version doesn't yet (not tried in a car).
+  -->
+  <PropertyGroup Condition="'$(EnableDriving)' == 'true'">
+    <DefineConstants>$(DefineConstants);DRIVING</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android' and '$(EnableDriving)' == 'true'">
     <PackageReference Include="Xamarin.AndroidX.Car.App.App" Version="1.7.0.1" />
+    <AndroidManifestOverlay Include="Platforms/Android/DrivingManifest.xml" />
+  </ItemGroup>
+  <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios' and '$(EnableDriving)' == 'true'">
+    <PartialAppManifest Include="Platforms/iOS/Driving.plist" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Remove="Platforms/Android/DrivingManifest.xml" />
+    <None Remove="Platforms/iOS/Driving.plist" />
   </ItemGroup>
 
   <ItemGroup>
@@ -64,7 +78,7 @@
   </ItemGroup>
 
   <!--
-    "Sign in with Discord" (Services/DiscordDirect.cs): only in iPhone builds given Discord's Social SDK and an app id:
+    "Sign in with Discord" (Services/DiscordDirect.cs): only in builds given Discord's Social SDK and an app id:
       -p:DiscordSdkDir=<folder holding discord_partner_sdk.xcframework> -p:DiscordAppId=<application id>
     The SDK is Discord's (not open source, not in this repository; see LICENSE-EXCEPTION-DISCORD.md). Without it the
     app builds as before and the Discord sign-in is simply not offered.
@@ -90,13 +104,13 @@
     useful once Apple has granted the CarPlay audio entitlement (com.apple.developer.carplay-audio) and it is in the
     signing profile (mobile/README.md). Off by default; the driving card works without it.
   -->
-  <PropertyGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios' and '$(EnableCarPlay)' == 'true'">
+  <PropertyGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios' and '$(EnableCarPlay)' == 'true' and '$(EnableDriving)' == 'true'">
     <DefineConstants>$(DefineConstants);CARPLAY</DefineConstants>
   </PropertyGroup>
-  <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios' and '$(EnableCarPlay)' == 'true'">
+  <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios' and '$(EnableCarPlay)' == 'true' and '$(EnableDriving)' == 'true'">
     <PartialAppManifest Include="Platforms/iOS/CarPlay.plist" />
   </ItemGroup>
-  <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'ios' or '$(EnableCarPlay)' != 'true'">
+  <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'ios' or '$(EnableCarPlay)' != 'true' or '$(EnableDriving)' != 'true'">
     <None Remove="Platforms/iOS/CarPlay.plist" />
   </ItemGroup>
 

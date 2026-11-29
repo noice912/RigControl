@@ -88,6 +88,8 @@ or endorsed by Apple.
 
 ## 6c. The driving card (CarPlay, Android Auto)
 
+(In development builds only for now.)
+
 RigControl Mobile can show a "driving" card on your Discord status while your phone is connected to CarPlay or
 Android Auto. It
 works on its own; you never need to touch the phone to use it, and you must not. **Don't use your phone while

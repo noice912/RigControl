@@ -30,7 +30,13 @@ public sealed partial class DrivingService
 
     public event EventHandler? Changed;
 
-    public static bool IsAvailable => DiscordDirect.IsAvailable;
+    /// <summary>Only in builds with the car features (-p:EnableDriving=true: development builds for now).</summary>
+    public static bool IsAvailable =>
+#if DRIVING
+        DiscordDirect.IsAvailable;
+#else
+        false;
+#endif
 
     /// <summary>"CarPlay" or "Android Auto", for texts.</summary>
     public static string CarSystem =>

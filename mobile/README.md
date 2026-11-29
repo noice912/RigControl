@@ -134,6 +134,9 @@ background. Android: `KeepRunningService`, a foreground service of type `special
 
 ## The driving card (CarPlay)
 
+Built only with `-p:EnableDriving=true` (development builds for now; the public version is built without it). The
+Mobile workflow's "Run workflow" has a **driving** switch for it.
+
 When the iPhone connects to CarPlay, RigControl Mobile puts a "Driving" card on your Discord status: the car, the
 Music app song with its cover, and (only if you turn it on) your speed. It needs "Sign in with Discord" and is turned
 on in Settings > Driving, which asks for location set to Always. How it works:

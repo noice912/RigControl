@@ -60,11 +60,9 @@
 	<key>NSCameraUsageDescription</key>
 	<string>RigControl uses the camera only to read the QR code your PC shows when you link it.</string>
 	<key>NSAppleMusicUsageDescription</key>
-	<string>RigControl shows the song playing in the Music app on your Discord status, through your PC.</string>
+	<string>RigControl shows the song playing in the Music app on your Discord status.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Used for your speed while CarPlay is connected (shown on your Discord status only if you turn that on), and, if you turn on "Keep my Discord status in the background", as a rough low-power session that keeps RigControl running. Where you are is never read or sent anywhere.</string>
-	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Choose Always so the driving card keeps working while Maps or music is on the car's screen. GPS runs only while CarPlay is connected and stops when you unplug; where you are is never sent anywhere.</string>
+	<string>Only if you turn on "Keep my Discord status in the background": a rough low-power location session that keeps RigControl running so your song stays on Discord. Where you are is never read or sent anywhere.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>

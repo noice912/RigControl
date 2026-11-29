@@ -39,7 +39,7 @@ issue.
 | **Spotify's image server** (`i.scdn.co`) | While a song read from Spotify is shown on your Discord card | Only the cover's address that Spotify gave. RigControl hands that address to Discord, which loads the picture from there. |
 | **LRCLIB** (`lrclib.net`) for "In-game radio" | Only after you switch on "Recognise the GTA 6 station songs automatically (by their sound and lyrics)" (Games page): once per station song, about three a second, then again only for songs it didn't have (after a day) | The title and first artist of each song on RigControl's built-in station list, to download its lyrics. Nothing about you or what you hear. |
 | **Apple's song search** (`itunes.apple.com`, previews from `*.apple.com` / `*.mzstatic.com`) and, when Apple has no match, **Deezer's** (`api.deezer.com`, previews from `*.dzcdn.net`), for "In-game radio" | With the same switch on: once per station song, about one every 3 seconds, then again only for songs without a preview (after a week) | The title and first artist of each song on the built-in station list, to download its free 30-second preview. RigControl's helper (without administrator rights) turns the preview into audio fingerprints and the sound is thrown away; only the fingerprints are kept. Nothing about you or what you hear. |
-| **Hugging Face** (`huggingface.co` and its download servers) | Once, when you switch that on | Downloads the Whisper speech recognition model (`ggml-base-q5_1.bin`, 60 MB). RigControl checks it against the size and SHA-256 built into the app before using it. |
+| **Hugging Face** (`huggingface.co` and its download servers) | Once, when you switch that on | Downloads the Whisper speech recognition model (`ggml-base-q5_1.bin`, 60 MB, used on the processor; `ggml-small-q5_1.bin`, 190 MB, only if it runs on the graphics card). RigControl checks it against the size and SHA-256 built into the app before using it. |
 | **GitHub issues** (`api.github.com`) | Only when you press "Send" on a review | Your star rating, the text you wrote and RigControl's version become a **public** issue on github.com/noice912/RigControl under your GitHub name. Nothing about your PC is added. |
 
 RigControl contacts no site that is not in this table (the iPhone installer's own list is in "Installing the phone
@@ -99,8 +99,9 @@ small relay (a Cloudflare Worker with Durable Objects, run by RigControl's autho
   (`discord.com` and its servers, through Discord's own Social SDK). No other server, no analytics, no crash upload.
 - **Sign in with Discord (iPhone and Android):** you approve RigControl in the Discord app or on Discord's page
   (scopes `openid` and `sdk.social_layer_presence`); RigControl never sees your Discord password. While RigControl
-  Mobile is open and the song switch is on, the phone sends Discord the song's title, artist, the player's name and
-  times for your status, and clears it when the app goes to the background. Discord's sign-in (a refresh token) is
+  Mobile is open (or kept running in the background, below) and the song switch is on, the phone sends Discord the
+  song's title, artist, the player's name and times for your status, and clears it when the app goes to the
+  background without being kept running. Discord's sign-in (a refresh token) is
   kept in the phone's secure storage (the iPhone's Keychain, Android's Keystore), on this phone only; "Sign out of
   Discord" deletes it. Discord's handling of it is covered by
   Discord's privacy policy.
@@ -109,18 +110,19 @@ small relay (a Cloudflare Worker with Durable Objects, run by RigControl's autho
   the app's own settings. It keeps **no Spotify token**: the sign-in goes straight to your PCs. With "Sign in with
   Discord", Discord's sign-in in the phone's secure storage (see above).
 - **The camera** is used only to scan a PC's QR code while the "Link a PC" screen is open.
-- **The Music app song** is read only while the app is open and "Share my iPhone's Music app song" is on, or
-  during a driving session (below).
+- **The Music app song** is read only while "Share my iPhone's Music app song" is on and the app is open or kept
+  running in the background (below).
 - **Android: the song playing on the phone.** Android only lets an app see the music players if you allow it under
   Settings > Notification access. With "Share the song playing on this phone" on, RigControl uses that only to read
   the playing song's title, artist, album, times and the player app's name (Spotify, YouTube Music...), while the app
-  is open. Browsers are skipped, and only sessions that name an artist (music, not web pages or most videos) count. It never reads, keeps or sends your notifications. You can take the access back in the same place.
+  is open or kept running in the background. Browsers are skipped, and only sessions that name an artist (music, not web pages or most videos) count. It never reads, keeps or sends your notifications. You can take the access back in the same place.
 - **Keep my Discord status in the background:** off until you turn it on. It keeps RigControl Mobile running after
   you leave it (until you swipe it away), so your song stays on Discord. On the iPhone, iOS only allows that for a
   few things, so RigControl runs a low-power location session (about 3 km accuracy: cell towers and Wi-Fi, no GPS);
   RigControl never reads, keeps or sends the location, and iOS shows its location arrow while it runs. On Android it
   is a foreground service with a permanent notification and no location.
-- **The driving card (iPhone with CarPlay, Android with Android Auto):** off until you turn on Settings > Driving,
+- **The driving card (iPhone with CarPlay, Android with Android Auto; in development builds only for now):** off
+  until you turn on Settings > Driving,
   which asks for location set to "Always" ("Allow all the time" on Android).
   - GPS runs **only while the phone is connected to CarPlay or Android Auto**, and stops the moment it disconnects.
     "Always" is needed only so the card keeps working while Maps or music is on the car's screen. On Android, GPS

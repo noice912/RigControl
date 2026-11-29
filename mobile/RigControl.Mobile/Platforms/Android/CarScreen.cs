@@ -1,3 +1,4 @@
+#if DRIVING
 using Android.App;
 using Android.Content;
 using AndroidX.Car.App;
@@ -120,3 +121,4 @@ internal sealed class CarScreen : Screen
         public void OnCheckedChange(bool isChecked) => action(isChecked);
     }
 }
+#endif

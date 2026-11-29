@@ -1,4 +1,4 @@
-﻿# RigControl
+# RigControl
 
 One Windows app for a gaming PC. It shows temperatures, runs fans and lights, changes graphics settings, records the
 screen, shows what you play on Discord and carries a soundboard, so you need fewer maker apps running at once.
@@ -191,7 +191,7 @@ your settings are kept then too.
 | **Cooling** | NZXT Kraken Elite pump and radiator fan curves (stored on the cooler, so they keep running when RigControl is closed), NZXT controller case fans (fixed speed or a temperature curve), motherboard fan headers and graphics card fans. Cooler screen: liquid temperature, infographics with one to three readings, a picture or GIF, clock, audio visualiser or a web page. "Take over" from NZXT CAM and Armoury Crate. |
 | **Graphics** | NVIDIA only. 3D settings for all games or per game, including DLSS overrides, Smooth Motion and RTX HDR where the driver has them. Power limit, core and memory clock offsets (voltage is never changed). Display resolution, refresh rate and digital vibrance. Checking for, downloading and starting NVIDIA's driver installer. |
 | **Recording** | NVIDIA only. Screen recording and instant replay (the last 60 seconds by default) encoded on the graphics card, with system sound. Hotkeys (Alt+F9 record, Alt+F10 save replay, Alt+R overlay) and a small on-screen overlay with temperatures. Files go to `Videos\RigControl` unless you pick another folder. |
-| **Games** | Your game library (Steam, Epic, GOG, other launcher folders and folders you add) with Play buttons. **Discord status**: the game you play, your Apple Music or Spotify song with album art and the current lyric line, what you watch (with the browser extension), the app in front (off unless you turn it on), custom statuses, and **in-game radio**: songs recognised in the capture card's sound (you name a song once, it is recognised by itself after that; nothing leaves the PC). Settings for the in-game panel. |
+| **Games** | Your game library (Steam, Epic, GOG, other launcher folders and folders you add) with Play buttons. **Discord status**: the game you play, your Apple Music or Spotify song with album art and the current lyric line, what you watch (with the browser extension), the app in front (off unless you turn it on), custom statuses, and **in-game radio**: songs recognised in the capture card's sound (the built-in station songs by their sound and lyrics, others after you name them once; the sound itself never leaves the PC, see [PRIVACY.md](PRIVACY.md) for the song lists and models it downloads). Settings for the in-game panel. |
 | **In-game panel** | Ctrl+Alt+G or the controller's logo button opens a panel over the game: music controls, volume per app, games, Steam, Xbox and PlayStation shortcuts, Discord's own web app, Phone Link, full controller navigation with an on-screen keyboard, and an optional pause of PS Remote Play while the panel is open. |
 | **Lighting** | Every light OpenRGB finds: one colour for everything or per device and zone, device modes, saved scenes. **Effects**: solid, breathing, colour cycle, rainbow wave and spiral, gradient sweep, starfield, colour rain, and three that follow sound (visualiser, bass ripple, sound colour). **Screen sync**: lights follow the screen or a capture card, with optional brightness from the bass and flashes from the treble. **Layout**: place devices, zones or single LEDs on a picture of your setup so effects and screen colours land in the right place. **Lights on your network**: search for and pair Wi-Fi lights (Nanoleaf, WLED, LeetDesk Aura, Philips Hue, Govee, Yeelight, Cololight) and place them on the layout; see [Which lights work](#which-lights-work). **Header sizes**: set how many lights hang on a header. "Take over" from GIGABYTE Control Center where it is installed. |
 | **CPU** | Processor name, cores and threads, generation, live temperature, clock, load and power. Tuning through Windows power-plan settings (boost mode, minimum and maximum processor state, frequency cap, core parking) with "Put back Windows' defaults". On the one supported ASUS board it also shows the BIOS's CPU settings. AMD: built, not tested on real hardware. |
@@ -215,7 +215,8 @@ RigControl on this PC (`127.0.0.1`, ports 47610 to 47619).
 The phone app links to your PCs (Settings > Phone > Link a phone, then scan the QR code). It shows each PC's
 temperatures, fans, loads and recording state, and can switch the lights, pick an effect, start or stop a recording
 and save an instant replay. It can also put music on your Discord status: what you play on Spotify (on any device),
-or the song in the iPhone's Music app while RigControl Mobile is open. Nothing riskier (fan curves, overclocking,
+or the song in the iPhone's Music app (on Android: the song any player plays). With **Sign in with Discord** the
+phone puts the song on Discord itself, with no PC, and it can keep doing so in the background if you turn that on. Nothing riskier (fan curves, overclocking,
 BIOS, drivers) can be done from a phone. More: [mobile/README.md](mobile/README.md).
 
 - **iPhone:** needs a paid Apple developer certificate. Settings > Phone > "Install on iPhone" signs and installs
@@ -392,12 +393,13 @@ RigControl stands on other people's work. The full list with versions and licenc
 - Graphics card names come from the [PCI ID database](https://pci-ids.ucw.cz/).
 - The Games page, Discord status, in-game panel, screen sync and browser extension are a rebuild of
   [RichPresence](https://github.com/noice912/Discord-status) (MIT).
-- Song lyrics come from [LRCLIB](https://lrclib.net), album art from Apple's iTunes Search, show posters from
+- Song lyrics come from [LRCLIB](https://lrclib.net), album art and the in-game radio's song previews from Apple's
+  iTunes Search (and Deezer's search), show posters from
   [TVmaze](https://www.tvmaze.com) and Cinemeta, Genshin Impact profiles from [Enka.Network](https://enka.network).
 
 RigControl is not made, endorsed or supported by NVIDIA, NZXT, ASUS, GIGABYTE, Razer, Nanoleaf, Signify (Philips
 Hue), Govee, Yeelight, the WLED project, LifeSmart (Cololight), LeetDesk, Corsair, Thermaltake, Lian Li, WhirlwindFX (SignalRGB), Discord,
-Intel, AMD, Microsoft or any other company named here, and it is not a competitor of their products. Their names are
+Intel, AMD, Microsoft, Apple, Google, Spotify, Deezer, Take-Two Interactive and Rockstar Games (Grand Theft Auto) or any other company named here, and it is not a competitor of their products. Their names are
 used only to say what the app works with.
 
 ## Licence

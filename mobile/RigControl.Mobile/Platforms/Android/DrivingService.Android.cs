@@ -1,3 +1,4 @@
+#if DRIVING
 using Android.Content;
 using AndroidX.Car.App.Connection;
 using AndroidX.Lifecycle;
@@ -84,3 +85,18 @@ public sealed partial class DrivingService
         }
     }
 }
+#else
+namespace RigControl.Mobile.Services;
+
+/// <summary>Builds without the car features (-p:EnableDriving=true not given): nothing to watch.</summary>
+public sealed partial class DrivingService
+{
+    private void WatchCar() { }
+    private static string? CarName() => null;
+    private static Task<string?> AskForAccessAsync() => Task.FromResult<string?>("The driving card isn't in this version of RigControl.");
+    private void StartGps() { }
+    private static bool GpsRunning() => false;
+    private void StopGps() { }
+    private void ClearCard() => _ = _discord.ShowDrivingAsync(null);
+}
+#endif

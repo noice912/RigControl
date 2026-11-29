@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Added to Info.plist only in builds with the car features (-p:EnableDriving=true; see RigControl.Mobile.csproj):
+     the location prompts then also explain the driving card. -->
+<plist version="1.0">
+<dict>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Used for your speed while CarPlay is connected (shown on your Discord status only if you turn that on), and, if you turn on "Keep my Discord status in the background", as a rough low-power session that keeps RigControl running. Where you are is never read or sent anywhere.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Choose Always so the driving card keeps working while Maps or music is on the car's screen. GPS runs only while CarPlay is connected and stops when you unplug; where you are is never sent anywhere.</string>
+</dict>
+</plist>

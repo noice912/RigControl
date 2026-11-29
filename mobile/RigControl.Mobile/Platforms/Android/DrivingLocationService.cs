@@ -1,3 +1,4 @@
+#if DRIVING
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
@@ -104,3 +105,4 @@ public sealed class DrivingLocationService : Service
         public void OnStatusChanged(string? provider, Availability status, Bundle? extras) { }
     }
 }
+#endif

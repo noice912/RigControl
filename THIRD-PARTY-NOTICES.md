@@ -142,6 +142,8 @@ Discord's own software, not open source, used under Discord's developer terms an
 this repository and not under the GPL: the owner's builds fetch it from a private store; see
 [LICENSE-EXCEPTION-DISCORD.md](LICENSE-EXCEPTION-DISCORD.md) for the permission that lets the GPL app link it. Builds
 without it don't offer the Discord sign-in.
+Its binary is not in this repository but **is inside the phone app files attached to releases** (built with it by
+the owner); Discord's own notices that come with the SDK apply to it.
 
 The Android build (not released; only a test build signed with a throwaway key exists) also carries the AndroidX,
 Google Material, Kotlin and Glide libraries that .NET MAUI and ZXing.Net.Maui pull in on Android. They are listed
@@ -233,19 +235,22 @@ RigControl works with these but does not carry them, and none of their code is i
   drivers and installers. RigControl talks to or works beside whatever is installed.
 - **WebKitGTK** on Linux and **WKWebView** on macOS: the system's own web view that the Linux and macOS app shows
   its interface in. On Linux, **OpenRGB** is also yours to install and start; RigControl only connects to it there.
-- **Online services** it can ask for information (LRCLIB, Apple's iTunes Search, TVmaze, Cinemeta, Enka.Network).
+- **Online services** it can ask for information (LRCLIB, Apple's iTunes Search, Deezer's search, Hugging Face for the
+  speech model, TVmaze, Cinemeta, Enka.Network).
   See [PRIVACY.md](PRIVACY.md).
 
 ## Trademarks
 
 NVIDIA, GeForce, NZXT, Kraken, ASUS, ROG, GIGABYTE, Razer, Nanoleaf, Philips Hue (Signify), Govee, Yeelight, WLED,
-LifeSmart Cololight, LeetDesk, SignalRGB (WhirlwindFX), Corsair, Thermaltake, Lian Li, Discord, Intel, AMD, Ryzen, Microsoft, Windows and
-the other product names in this repository belong to their owners. RigControl is not made, endorsed or supported
+LifeSmart Cololight, LeetDesk, SignalRGB (WhirlwindFX), Corsair, Thermaltake, Lian Li, Discord, Intel, AMD, Ryzen, Microsoft, Windows,
+Apple, iTunes, Apple Music, iPhone, CarPlay, Google, Android, Android Auto, Spotify, Deezer, Hugging Face, OpenAI and
+Whisper, Grand Theft Auto and GTA (Take-Two Interactive and Rockstar Games) and the other product names in this
+repository belong to their owners. RigControl is not made, endorsed or supported
 by any of them, and it is not a competitor of their products.
 
 ## Downloaded on request (not carried in RigControl)
 
 | What | Licence | Source |
 |---|---|---|
-| Whisper speech recognition model `ggml-small-q5_1.bin` (in-game radio, only when lyrics recognition is switched on; checked against its pinned SHA-256) | MIT (OpenAI's Whisper model weights, converted by the whisper.cpp project) | https://huggingface.co/ggerganov/whisper.cpp |
+| Whisper speech recognition models `ggml-base-q5_1.bin` (60 MB, used on the processor) and `ggml-small-q5_1.bin` (190 MB, graphics card) (in-game radio, only when recognition is switched on; checked against their pinned SHA-256) | MIT (OpenAI's Whisper model weights, converted by the whisper.cpp project) | https://huggingface.co/ggerganov/whisper.cpp |
 | Song lyrics for the built-in station list (in-game radio, only when lyrics recognition is switched on) | Fetched by each user's own RigControl from LRCLIB for matching on their PC; not part of RigControl and not passed on | https://lrclib.net |
