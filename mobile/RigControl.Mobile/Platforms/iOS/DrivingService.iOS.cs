@@ -20,6 +20,18 @@ public sealed partial class DrivingService
     {
         if (_routeWatch is not null)
             return;
+        // iOS reports the real sound route (CarPlay) to apps with an active sound session. A silent "ambient" one
+        // that mixes with others never interrupts or lowers the music, and plays nothing.
+        try
+        {
+            var session = AVAudioSession.SharedInstance();
+            session.SetCategory(AVAudioSessionCategory.Ambient, AVAudioSessionCategoryOptions.MixWithOthers, out _);
+            session.SetActive(true, out _);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine("[driving] sound session not started: " + ex.GetType().Name);
+        }
         _routeWatch = AVAudioSession.Notifications.ObserveRouteChange((_, _) => MainThread.BeginInvokeOnMainThread(Check));
         Check();
     }
@@ -28,9 +40,27 @@ public sealed partial class DrivingService
     private static string? CarName()
     {
         foreach (var port in AVAudioSession.SharedInstance().CurrentRoute.Outputs)
-            if (port.PortType?.ToString() == "CarAudio") // AVAudioSessionPortCarAudio
+            if (IsCarPlay(port))
                 return string.IsNullOrWhiteSpace(port.PortName) ? "CarPlay" : port.PortName;
         return null;
+    }
+
+    private static bool IsCarPlay(AVAudioSessionPortDescription port) =>
+        port.PortType == AVAudioSession.PortCarAudio || port.PortType?.ToString() == "CarAudio";
+
+    /// <summary>Where iOS says the sound goes now ("Speaker", "CarAudio: Lexus"), shown while waiting for CarPlay.</summary>
+    public static string RouteText()
+    {
+        try
+        {
+            var outs = AVAudioSession.SharedInstance().CurrentRoute.Outputs
+                .Select(p => $"{p.PortType}" + (string.IsNullOrWhiteSpace(p.PortName) ? "" : $" ({p.PortName})")).ToArray();
+            return outs.Length == 0 ? "nothing" : string.Join(", ", outs);
+        }
+        catch (Exception)
+        {
+            return "unknown";
+        }
     }
 
     private async Task<string?> AskForAccessAsync()

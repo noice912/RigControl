@@ -26,6 +26,7 @@ public sealed partial class DrivingService
         _watcher = new TypeWatcher(t =>
         {
             _connectionType = t;
+            _lastType = t;
             MainThread.BeginInvokeOnMainThread(Check);
         });
         _connection.Type.ObserveForever(_watcher);
@@ -33,6 +34,10 @@ public sealed partial class DrivingService
     }
 
     private string? CarName() => _connectionType == CarConnection.ConnectionTypeProjection ? "Android Auto" : null;
+
+    public static string RouteText() => "Android Auto connection type " + (_lastType?.ToString() ?? "unknown");
+
+    private static int? _lastType;
 
     private async Task<string?> AskForAccessAsync()
     {
@@ -94,6 +99,7 @@ public sealed partial class DrivingService
     private void WatchCar() { }
     private static string? CarName() => null;
     private static Task<string?> AskForAccessAsync() => Task.FromResult<string?>("The driving card isn't in this version of RigControl.");
+    public static string RouteText() => "";
     private void StartGps() { }
     private static bool GpsRunning() => false;
     private void StopGps() { }

@@ -116,7 +116,7 @@ public sealed partial class DrivingSettings : ObservableObject
     {
         Status = _driving.ConnectedCar is { } connected
             ? $"Driving: connected to {connected}" + (_driving.Car is { } shown ? $", shown as {shown.Icon} {shown.DisplayName}." : ".")
-            : Enabled ? $"Waiting for {DrivingService.CarSystem}. RigControl has to be running (open it once) when you connect." : "Off.";
+            : Enabled ? $"Waiting for {DrivingService.CarSystem}. RigControl has to be running (open it once) when you connect. Sound goes to: {DrivingService.RouteText()}." : "Off.";
         var cars = _settings.Cars;
         var picked = _settings.FallbackCarId;
         Cars.Clear();
