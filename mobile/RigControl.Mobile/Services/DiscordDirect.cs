@@ -105,15 +105,24 @@ public sealed class DiscordDirect
     {
         Interlocked.Increment(ref _generation);
         SecureStorage.Default.Remove(RefreshKey);
-        await MainThread.InvokeOnMainThreadAsync(() =>
+        await MainThread.InvokeOnMainThreadAsync(async () =>
         {
             unsafe
             {
+                if (_client is null)
+                    return;
+                DiscordSdk.Discord_Client_ClearRichPresence(_client);
+            }
+            // Let the clear reach Discord before closing (it has no answer to wait for).
+            for (var i = 0; i < 20; i++)
+            {
+                await Task.Delay(100);
+                DiscordSdk.Discord_RunCallbacks();
+            }
+            unsafe
+            {
                 if (_client is not null)
-                {
-                    DiscordSdk.Discord_Client_ClearRichPresence(_client);
                     DiscordSdk.Discord_Client_Disconnect(_client);
-                }
             }
         });
         _gate.Reset();
@@ -270,14 +279,32 @@ public sealed class DiscordDirect
         return true;
     }
 
-    private Task DisconnectAsync() => MainThread.InvokeOnMainThreadAsync(() =>
+    /// <summary>
+    /// Clears the card and closes the connection. The clear has no answer to wait for, so the connection is kept
+    /// open for a moment (with the SDK's callbacks running) to let it reach Discord; closing straight away left the
+    /// last card up on Discord.
+    /// </summary>
+    private Task DisconnectAsync() => MainThread.InvokeOnMainThreadAsync(async () =>
     {
         unsafe
         {
             if (_client is null)
                 return;
             DiscordSdk.Discord_Client_ClearRichPresence(_client);
+        }
+        for (var i = 0; i < 20; i++) // about 2 s
+        {
+            await Task.Delay(100);
             DiscordSdk.Discord_RunCallbacks();
+        }
+        unsafe
+        {
+            // Reconnected for a new drive or song meanwhile: keep it.
+            if (_client is null || Driving || (!_inBackground) || BackgroundKeeper.Active)
+            {
+                _gate.Reset();
+                return;
+            }
             DiscordSdk.Discord_Client_Disconnect(_client);
         }
         _gate.Reset();
