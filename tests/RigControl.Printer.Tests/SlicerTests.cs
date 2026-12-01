@@ -506,7 +506,9 @@ public sealed class PrinterSliceTests : IDisposable
     [Fact]
     public void A_request_passes_through_a_command_line_as_one_plain_word_and_comes_back_whole()
     {
-        var request = new SliceRequest(@"C:\Models\My ""boat"" & co\Benchy (v2).stl", "Bambu Lab H2C", "GFA00", "PLA", 2, "Textured PEI Plate",
+        // A full path as this system writes them, with everything in it a command line could trip over.
+        var model = Path.Combine(Path.GetTempPath(), "Models", "My \"boat\" & co", "Benchy (v2).stl");
+        var request = new SliceRequest(model, "Bambu Lab H2C", "GFA00", "PLA", 2, "Textured PEI Plate",
             Name32, "Benchy (v2).gcode.3mf");
 
         var word = SliceHelper.Encode(request);
@@ -520,7 +522,7 @@ public sealed class PrinterSliceTests : IDisposable
     [Fact]
     public void A_request_that_is_not_exactly_what_RigControl_writes_is_refused()
     {
-        var good = new SliceRequest(@"C:\Models\Benchy.stl", "Bambu Lab H2C", "GFA00", "PLA", 2, "Textured PEI Plate", Name32, "Benchy.gcode.3mf");
+        var good = new SliceRequest(Path.Combine(Path.GetTempPath(), "Models", "Benchy.stl"), "Bambu Lab H2C", "GFA00", "PLA", 2, "Textured PEI Plate", Name32, "Benchy.gcode.3mf");
         Assert.NotNull(SliceHelper.Decode(SliceHelper.Encode(good)));
 
         var bad = new[]
@@ -530,7 +532,7 @@ public sealed class PrinterSliceTests : IDisposable
             good with { OutputName = @"..\Benchy.gcode.3mf" },
             good with { OutputName = "Benchy.exe" },
             good with { Model = @"Benchy.stl" },                 // not a full path
-            good with { Model = @"C:\Windows\System32\cmd.exe" },
+            good with { Model = Path.Combine(Path.GetTempPath(), "cmd.exe") }, // a full path, but not a model
             good with { Plate = "Glass" },
             good with { Extruder = 3 },
             good with { FilamentId = "GF A00\" --slice 9" },

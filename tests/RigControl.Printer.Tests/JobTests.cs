@@ -150,8 +150,15 @@ public sealed class JobFileTests : IDisposable
         Assert.Throws<JobFileException>(() => JobFile.Inspect(""));
     }
 
+    [Fact]
+    public void The_name_on_the_printer_is_the_files_own_name_without_its_folders()
+    {
+        // A full path as this system writes them (the folders are not part of the name anywhere).
+        var path = Path.Combine(Path.GetTempPath(), "prints", "Cable clip (v2).gcode.3mf");
+        Assert.Equal("Cable clip (v2).gcode.3mf", JobFile.RemoteName(path));
+    }
+
     [Theory]
-    [InlineData(@"C:\prints\Cable clip (v2).gcode.3mf", "Cable clip (v2).gcode.3mf")]
     [InlineData("Größe;rm -rf\u0007.3mf", "Gr__e_rm -rf_.3mf")]
     [InlineData("a\r\nDELE x.3mf", "a__DELE x.3mf")]
     [InlineData("...3mf", null)]
