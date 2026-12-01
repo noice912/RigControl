@@ -55,7 +55,17 @@ public sealed record PrinterStatusDto(
     int? ChamberMinC,
     int? ChamberMaxC,
     IReadOnlyList<PrinterJobDto> Jobs,
-    DateTimeOffset? UpdatedAt);
+    DateTimeOffset? UpdatedAt,
+    // The nozzles whose temperature can be set, each with the highest target RigControl sends.
+    IReadOnlyList<PrinterNozzleDto>? Nozzles = null,
+    // The highest bed target; null when the printer reports no bed.
+    int? BedMaxC = null,
+    IReadOnlyList<PrinterFanDto>? Fans = null,
+    PrinterAirDto? Air = null,
+    // The calibration steps this printer has: "bedLevelling", "vibration", "motorNoise", "nozzleOffset", "highTempBed".
+    IReadOnlyList<string>? Calibrations = null,
+    // What the printer is busy with while it prepares or calibrates ("Levelling the bed"); null otherwise.
+    string? Stage = null);
 
 /// <summary>The "printer.upload" event while a print file is being sent: how far it is.</summary>
 public sealed record PrinterUploadDto(string Name, int Percent, bool Done);
@@ -123,6 +133,27 @@ public sealed class PrinterModule : IAppModule
         public double? TempC { get; set; }
     }
 
+    private sealed class HeatArgs
+    {
+        public int? Nozzle { get; set; }
+        public double? TempC { get; set; }
+    }
+
+    private sealed class AirArgs
+    {
+        public int? Fan { get; set; }
+        public double? Percent { get; set; }
+        public string? Mode { get; set; }
+        public bool? On { get; set; }
+        /// <summary>Said by whoever asks, after the user agreed: change it although a print is running.</summary>
+        public bool? DuringPrint { get; set; }
+    }
+
+    private sealed class CalibrateArgs
+    {
+        public List<string>? Steps { get; set; }
+    }
+
     private sealed class DryArgs
     {
         public int? Unit { get; set; }
@@ -165,6 +196,7 @@ public sealed class PrinterModule : IAppModule
     private static readonly HashSet<string> Actions = new(StringComparer.Ordinal)
     {
         "setLight", "pause", "resume", "stop", "setChamberTarget", "startDrying", "stopDrying", "home",
+        "setNozzleTarget", "setBedTarget", "setFan", "setAirMode", "setAirFilter",
     };
 
     public const int MaxQueueSteps = 20;
@@ -268,6 +300,9 @@ public sealed class PrinterModule : IAppModule
             case "startJob":
                 await StartJobAsync(RpcArgs.Require<JobArgs>(args), ct).ConfigureAwait(false);
                 return Describe();
+            case "startCalibration":
+                await StartCalibrationAsync(RpcArgs.Require<CalibrateArgs>(args), ct).ConfigureAwait(false);
+                return Describe();
             default:
                 if (!Actions.Contains(method)) throw RpcException.UnknownMethod(Name, method);
                 await ActAsync(method, args, ct).ConfigureAwait(false);
@@ -303,6 +338,21 @@ public sealed class PrinterModule : IAppModule
                 break;
             case "home":
                 await HomeAsync(ct).ConfigureAwait(false);
+                break;
+            case "setNozzleTarget":
+                await SetNozzleTargetAsync(RpcArgs.Require<HeatArgs>(args), ct).ConfigureAwait(false);
+                break;
+            case "setBedTarget":
+                await SetBedTargetAsync(RpcArgs.Require<HeatArgs>(args), ct).ConfigureAwait(false);
+                break;
+            case "setFan":
+                await SetFanAsync(RpcArgs.Require<AirArgs>(args), ct).ConfigureAwait(false);
+                break;
+            case "setAirMode":
+                await SetAirModeAsync(RpcArgs.Require<AirArgs>(args), ct).ConfigureAwait(false);
+                break;
+            case "setAirFilter":
+                await SetAirFilterAsync(RpcArgs.Require<AirArgs>(args), ct).ConfigureAwait(false);
                 break;
             default:
                 throw RpcException.UnknownMethod(Name, method);
@@ -1128,6 +1178,160 @@ public sealed class PrinterModule : IAppModule
         _log.Info("3D printer: homing started.");
     }
 
+    // ---------- heating and cooling ----------
+
+    private static int WholeDegrees(double? tempC, string what)
+    {
+        if (tempC is not { } wanted || !double.IsFinite(wanted) || wanted < -1000 || wanted > 1000)
+            throw RpcException.InvalidArgs($"Give {what} temperature in °C, or 0 for off.");
+        return (int)Math.Round(wanted);
+    }
+
+    /// <summary>
+    /// A nozzle's target: 0 switches its heating off. Only while nothing is printing, because a print sets its own
+    /// temperatures. Newer printers take "set_nozzle_temp" for the nozzle with that number; the older ones the
+    /// G-code M104 (both as Bambu Studio sends them).
+    /// </summary>
+    private async Task SetNozzleTargetAsync(HeatArgs args, CancellationToken ct)
+    {
+        var readings = ReadingsForControl();
+        var nozzle = readings.Nozzles.FirstOrDefault(n => n.Id == (args.Nozzle ?? readings.Nozzles.FirstOrDefault()?.Id))
+                     ?? throw RpcException.InvalidArgs("The printer has no nozzle with that number.");
+        RequireIdle(readings, "A nozzle's temperature is not changed while a print is running: the print sets it itself.");
+        var target = WholeDegrees(args.TempC, "a nozzle");
+        if (target is < 0 || target > nozzle.MaxC)
+            throw RpcException.Unsafe($"The {nozzle.Name.ToLowerInvariant()} can be set up to {nozzle.MaxC} °C, or to 0 for off.");
+
+        if (readings.NewerLayout)
+            await SendCommandAsync("print", "set_nozzle_temp", $$$"""{"print":{"sequence_id":"0","command":"set_nozzle_temp","extruder_index":{{{nozzle.Id}}},"target_temp":{{{target}}}}}""", ct).ConfigureAwait(false);
+        else
+            await SendCommandAsync("print", "gcode_line", $$$"""{"print":{"sequence_id":"0","command":"gcode_line","param":"M104 S{{{target}}} \n"}}""", ct).ConfigureAwait(false);
+        _log.Info(target == 0 ? $"3D printer: {nozzle.Name.ToLowerInvariant()} heating switched off." : $"3D printer: {nozzle.Name.ToLowerInvariant()} target set to {target} °C.");
+    }
+
+    /// <summary>The bed's target: 0 switches its heating off. Only while nothing is printing. "set_bed_temp" where the printer says it takes it, else M140.</summary>
+    private async Task SetBedTargetAsync(HeatArgs args, CancellationToken ct)
+    {
+        var readings = ReadingsForControl();
+        if (readings.BedMaxC is not { } max) throw RpcException.Unavailable("The printer has not reported a heated bed.");
+        RequireIdle(readings, "The bed's temperature is not changed while a print is running: the print sets it itself.");
+        var target = WholeDegrees(args.TempC, "a bed");
+        if (target is < 0 || target > max) throw RpcException.Unsafe($"The bed can be set up to {max} °C, or to 0 for off.");
+
+        if (readings.BedByCommand)
+            await SendCommandAsync("print", "set_bed_temp", $$$"""{"print":{"sequence_id":"0","command":"set_bed_temp","temp":{{{target}}}}}""", ct).ConfigureAwait(false);
+        else
+            await SendCommandAsync("print", "gcode_line", $$$"""{"print":{"sequence_id":"0","command":"gcode_line","param":"M140 S{{{target}}} \n"}}""", ct).ConfigureAwait(false);
+        _log.Info(target == 0 ? "3D printer: bed heating switched off." : $"3D printer: bed target set to {target} °C.");
+    }
+
+    /// <summary>
+    /// Fans and air modes may be changed during a print (Bambu Studio allows it too, with a warning), but only when
+    /// whoever asks says so on purpose: the page asks the user first.
+    /// </summary>
+    private static void RequireIdleOrAgreed(PrinterReadings readings, bool? duringPrint, string what)
+    {
+        if (IsIdle(readings.State) || duringPrint == true) return;
+        throw RpcException.Unsafe($"A print is running, and changing {what} now can spoil it. Confirm it to change it anyway.");
+    }
+
+    /// <summary>
+    /// A fan's speed in percent, in steps of ten like the printer's own screen. Newer printers take "set_fan" with
+    /// the fan's number; the older ones the G-code M106 with 0 to 255. A fan the current air mode runs by itself or
+    /// keeps off is not set.
+    /// </summary>
+    private async Task SetFanAsync(AirArgs args, CancellationToken ct)
+    {
+        var readings = ReadingsForControl();
+        var fan = readings.Fans.FirstOrDefault(f => f.Id == args.Fan) ?? throw RpcException.InvalidArgs("The printer has no fan with that number.");
+        if (args.Percent is not { } wanted || !double.IsFinite(wanted) || wanted < 0 || wanted > 100)
+            throw RpcException.InvalidArgs("Give a fan speed from 0 to 100 percent.");
+        if (fan.Mode != "set")
+            throw RpcException.Unavailable(fan.Mode == "off"
+                ? $"The {fan.Name.ToLowerInvariant()} stays off in the air mode the printer is in."
+                : $"The printer runs the {fan.Name.ToLowerInvariant()} by itself in the air mode it is in.");
+        RequireIdleOrAgreed(readings, args.DuringPrint, "a fan");
+        var percent = (int)Math.Round(wanted / 10.0) * 10;
+
+        if (readings.FansByCommand)
+            await SendCommandAsync("print", "set_fan", $$$"""{"print":{"sequence_id":"0","command":"set_fan","fan_index":{{{fan.Id}}},"speed":{{{percent}}}}}""", ct).ConfigureAwait(false);
+        else
+            await SendCommandAsync("print", "gcode_line", $$$"""{"print":{"sequence_id":"0","command":"gcode_line","param":"M106 P{{{fan.Id}}} S{{{(int)Math.Floor(percent / 10 * 25.5)}}} \n"}}""", ct).ConfigureAwait(false);
+        _log.Info($"3D printer: {fan.Name.ToLowerInvariant()} set to {percent} %.");
+    }
+
+    /// <summary>Switches between the printer's cooling and heating air modes ("set_airduct", as Bambu Studio sends it).</summary>
+    private async Task SetAirModeAsync(AirArgs args, CancellationToken ct)
+    {
+        var readings = ReadingsForControl();
+        if (readings.Air is not { } air) throw RpcException.Unavailable("This printer has no air modes that RigControl can switch.");
+        if (args.Mode is not { } mode || !air.Modes.Contains(mode) || !BambuState.AirModes.TryGetValue(mode, out var id))
+            throw RpcException.InvalidArgs("Choose one of the printer's air modes: " + string.Join(", ", air.Modes) + ".");
+        RequireIdleOrAgreed(readings, args.DuringPrint, "the air mode");
+        await SendCommandAsync("print", "set_airduct", $$$"""{"print":{"sequence_id":"0","command":"set_airduct","modeId":{{{id}}},"submode":-1}}""", ct).ConfigureAwait(false);
+        _log.Info($"3D printer: air mode set to {mode}.");
+    }
+
+    /// <summary>In cooling mode, on printers that can: turns one fan to filtering the chamber air, or back to cooling.</summary>
+    private async Task SetAirFilterAsync(AirArgs args, CancellationToken ct)
+    {
+        var readings = ReadingsForControl();
+        if (readings.Air?.Filter is null) throw RpcException.Unavailable("The printer has no air filter switch in the mode it is in.");
+        if (args.On is not { } on) throw RpcException.InvalidArgs("Say whether the filter should be on or off.");
+        RequireIdleOrAgreed(readings, args.DuringPrint, "the air filter");
+        var json = $$$"""{"print":{"sequence_id":"0","command":"set_airduct","modeId":{{{BambuState.AirModes["cooling"]}}},"submode":{{{(on ? 1 : 0)}}}}}""";
+        await SendCommandAsync("print", "set_airduct", json, ct).ConfigureAwait(false);
+        _log.Info($"3D printer: air filter switched {(on ? "on" : "off")}.");
+    }
+
+    // ---------- calibration ----------
+
+    private static readonly Dictionary<string, string> CalibrationWords = new(StringComparer.Ordinal)
+    {
+        ["bedLevelling"] = "bed levelling",
+        ["vibration"] = "vibration compensation",
+        ["motorNoise"] = "motor noise cancellation",
+        ["nozzleOffset"] = "nozzle offset calibration",
+        ["highTempBed"] = "high-temperature bed levelling",
+    };
+
+    /// <summary>
+    /// Starts the printer's own calibration with the chosen steps, the way Bambu Studio does ("calibration" with one
+    /// bit per step). The printer runs it by itself and shows it as a job; it moves, heats and is loud, so it is only
+    /// started on a printer that says it is idle, and only with steps this printer has.
+    /// </summary>
+    private async Task StartCalibrationAsync(CalibrateArgs args, CancellationToken ct)
+    {
+        var readings = ReadingsForControl();
+        RequireIdle(readings, "A calibration is not started while a print is running.");
+        var steps = (args.Steps ?? new List<string>()).Where(s => s is not null).Distinct(StringComparer.Ordinal).ToList();
+        if (steps.Count == 0) throw RpcException.InvalidArgs("Choose at least one calibration step.");
+        var option = 0;
+        foreach (var step in steps)
+        {
+            if (!BambuState.CalibrationBits.TryGetValue(step, out var bit))
+                throw RpcException.InvalidArgs("The calibration steps are: " + string.Join(", ", BambuState.CalibrationBits.Keys) + ".");
+            if (!readings.Calibrations.Contains(step)) throw RpcException.Unavailable($"This printer has no {CalibrationWords[step]} that RigControl can start.");
+            option |= bit;
+        }
+
+        // Like a print: one start at a time, and from the moment it is on its way the printer's "idle" is not believed.
+        lock (_gate)
+        {
+            if (_starting) throw RpcException.Unavailable("A print or a calibration is being started already.");
+            _starting = true;
+        }
+        try
+        {
+            await SendCommandAsync("print", "calibration", $$$"""{"print":{"sequence_id":"0","command":"calibration","option":{{{option}}}}}""", ct, startsPrint: true).ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (_gate) _starting = false;
+        }
+        _log.Info("3D printer: calibration started (" + string.Join(", ", steps.Select(s => CalibrationWords[s])) + ").");
+    }
+
     /// <summary>Sends one command and waits for the printer's own answer to it.</summary>
     /// <param name="startsPrint">
     /// The command starts a print. Once it is on its way the printer is no longer taken for idle, whatever it said
@@ -1243,7 +1447,13 @@ public sealed class PrinterModule : IAppModule
             ChamberMinC: online && r.ChamberControl ? BambuState.ChamberMinC : null,
             ChamberMaxC: online && r.ChamberControl ? BambuState.ChamberMaxC : null,
             Jobs: paired ? _jobs.Values.OrderBy(j => j.Name, StringComparer.Ordinal).ToList() : Array.Empty<PrinterJobDto>(),
-            UpdatedAt: online ? _updatedAt : null);
+            UpdatedAt: online ? _updatedAt : null,
+            Nozzles: online ? r.Nozzles : Array.Empty<PrinterNozzleDto>(),
+            BedMaxC: online ? r.BedMaxC : null,
+            Fans: online ? r.Fans : Array.Empty<PrinterFanDto>(),
+            Air: online ? r.Air : null,
+            Calibrations: online ? r.Calibrations : Array.Empty<string>(),
+            Stage: online ? r.Stage : null);
     }
 
     /// <summary>Tells the page, at most once a second while only readings change, and never the same thing twice.</summary>

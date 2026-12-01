@@ -1013,7 +1013,44 @@ export interface PrinterStatus {
   /** Print files RigControl has sent to the printer since it was started. */
   jobs: PrinterJob[];
   updatedAt: string | null;
+  /** The nozzles whose temperature can be set (printer.setNozzleTarget { nozzle: id }), each with its highest target. */
+  nozzles: PrinterNozzle[];
+  /** The highest bed target; null when the printer reports no bed. */
+  bedMaxC: number | null;
+  fans: PrinterFan[];
+  /** Null on printers without air modes. */
+  air: PrinterAir | null;
+  /** The calibration steps this printer has. */
+  calibrations: PrinterCalibration[];
+  /** What the printer is busy with while it prepares or calibrates ("Levelling the bed"); null otherwise. */
+  stage: string | null;
 }
+
+export interface PrinterNozzle {
+  id: number;
+  /** The same name its temperature is listed under in `temps`. */
+  name: string;
+  maxC: number;
+}
+
+export interface PrinterFan {
+  id: number;
+  name: string;
+  /** 0 to 100; null when the printer has not said. */
+  percent: number | null;
+  /** "set": its speed can be set now. "auto": the printer runs it by itself in this air mode. "off": this air mode keeps it off. */
+  mode: "set" | "auto" | "off";
+}
+
+export interface PrinterAir {
+  /** Null when the printer is in a mode RigControl does not offer. */
+  mode: "cooling" | "heating" | null;
+  modes: ("cooling" | "heating")[];
+  /** In cooling mode, on printers that can: one fan filters the chamber air instead of cooling. Null when there is no such switch right now. */
+  filter: boolean | null;
+}
+
+export type PrinterCalibration = "bedLevelling" | "vibration" | "motorNoise" | "nozzleOffset" | "highTempBed";
 
 /** One step for printer.runQueue: a control and what it needs. */
 export interface PrinterQueueStep {

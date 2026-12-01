@@ -34,6 +34,21 @@ public sealed record PrinterAmsDto(
     // On a printer with two nozzles: which one this unit feeds, "left" or "right". Null on a printer with one.
     string? Feeds = null);
 
+/// <summary>A nozzle whose temperature can be set: the printer's own number for it, the name it is shown under, and the highest target RigControl sends.</summary>
+public sealed record PrinterNozzleDto(int Id, string Name, int MaxC);
+
+/// <summary>One fan.</summary>
+/// <param name="Id">The printer's own number for it (1 part cooling, 2 auxiliary, 3 exhaust, 6 heating).</param>
+/// <param name="Percent">How fast it runs now, 0 to 100; null when the printer has not said.</param>
+/// <param name="Mode">"set" when its speed can be set now; "auto" when the printer runs it by itself in the current air mode; "off" when that mode keeps it off.</param>
+public sealed record PrinterFanDto(int Id, string Name, int? Percent, string Mode);
+
+/// <summary>How the printer moves its air, on printers that have air modes (the H2 series).</summary>
+/// <param name="Mode">"cooling" or "heating"; null when it is in a mode RigControl does not offer.</param>
+/// <param name="Modes">The modes that can be chosen here.</param>
+/// <param name="Filter">In cooling mode on printers that can: whether one fan is filtering the chamber air instead of cooling. Null when there is no such switch right now.</param>
+public sealed record PrinterAirDto(string? Mode, IReadOnlyList<string> Modes, bool? Filter);
+
 /// <summary>What the printer last said about itself, in the app's own words.</summary>
 internal sealed record PrinterReadings(
     string? State,
@@ -53,7 +68,15 @@ internal sealed record PrinterReadings(
     bool NewerLayout,
     bool TwoNozzles,
     double? RightNozzleMm,
-    double? LeftNozzleMm);
+    double? LeftNozzleMm,
+    IReadOnlyList<PrinterNozzleDto> Nozzles,
+    int? BedMaxC,
+    bool BedByCommand,
+    IReadOnlyList<PrinterFanDto> Fans,
+    bool FansByCommand,
+    PrinterAirDto? Air,
+    IReadOnlyList<string> Calibrations,
+    string? Stage);
 
 /// <summary>
 /// Keeps the printer's latest report. Bambu printers send one full report on request and, on some models, only
@@ -80,6 +103,62 @@ internal sealed class BambuState
     /// reason "between 0 and 40", so heating starts at 40 °C; 0 means off.
     /// </summary>
     public const int ChamberMinC = 40;
+
+    /// <summary>
+    /// The highest nozzle target RigControl sends when the printer does not say what its nozzle stands: every Bambu
+    /// hotend takes 300 °C. A printer that reports more for a nozzle (the H2 series: 350 °C) is believed up to
+    /// <see cref="NozzleCeilingC"/>.
+    /// </summary>
+    public const int NozzleMaxC = 300;
+    public const int NozzleCeilingC = 350;
+
+    /// <summary>
+    /// The highest bed target: 120 °C on the H2 series (Bambu Studio's own range for them), 100 °C on the older
+    /// printers, whose beds differ. The printer keeps its own limit as well.
+    /// </summary>
+    public const int BedMaxNewC = 120;
+    public const int BedMaxOldC = 100;
+
+    /// <summary>The calibration steps, by the bit each has in the printer's "calibration" command (Bambu Studio's command_start_calibration).</summary>
+    public static readonly IReadOnlyDictionary<string, int> CalibrationBits = new Dictionary<string, int>(StringComparer.Ordinal)
+    {
+        ["bedLevelling"] = 1 << 1,
+        ["vibration"] = 1 << 2,
+        ["motorNoise"] = 1 << 3,
+        ["nozzleOffset"] = 1 << 4,
+        ["highTempBed"] = 1 << 5,
+    };
+
+    /// <summary>The fans a user sets, by the printer's number for them (Bambu Studio's DevFan.h and its names for them).</summary>
+    private static readonly Dictionary<int, string> FanNames = new()
+    {
+        [1] = "Part cooling fan",
+        [2] = "Auxiliary fan",
+        [3] = "Exhaust fan",
+        [6] = "Heating fan",
+        [10] = "Second auxiliary fan",
+    };
+
+    /// <summary>The air modes offered, by the printer's number for them (0 cooling, 1 heating).</summary>
+    public static readonly IReadOnlyDictionary<string, int> AirModes = new Dictionary<string, int>(StringComparer.Ordinal)
+    {
+        ["cooling"] = 0,
+        ["heating"] = 1,
+    };
+
+    /// <summary>What the printer is busy with while it prepares or calibrates, by its stage number (Bambu Studio's get_stage_string).</summary>
+    private static readonly Dictionary<int, string> Stages = new()
+    {
+        [1] = "Levelling the bed", [2] = "Preheating the bed", [3] = "Vibration compensation", [4] = "Changing filament",
+        [7] = "Heating the nozzle", [8] = "Calibrating the flow", [9] = "Scanning the bed", [10] = "Inspecting the first layer",
+        [11] = "Identifying the build plate", [13] = "Homing", [14] = "Cleaning the nozzle tip", [15] = "Checking the nozzle temperature",
+        [19] = "Calibrating the flow ratio", [22] = "Unloading filament", [24] = "Loading filament", [25] = "Motor noise cancellation",
+        [29] = "Cooling the chamber", [36] = "Measuring motion precision", [37] = "Enhancing motion precision", [38] = "Measuring motion accuracy",
+        [39] = "Nozzle offset calibration", [40] = "High-temperature bed levelling", [47] = "Levelling the bed (phase 1)", [48] = "Levelling the bed (phase 2)",
+        [49] = "Heating the chamber", [50] = "Adjusting the bed temperature", [51] = "Printing calibration lines",
+        [54] = "Waiting for the bed to reach its temperature", [58] = "Warming up for the first layer", [62] = "Testing the nozzle changer",
+        [63] = "Waiting for the chamber temperature to settle", [64] = "Preparing the nozzle", [66] = "Cleaning the chamber air",
+    };
 
     private JsonObject _print = new();
     private readonly Dictionary<int, (string Kind, string Name)> _units = new(); // by the printer's own unit number
@@ -168,6 +247,7 @@ internal sealed class BambuState
         var p = _print;
         var state = Str(p["gcode_state"]);
         var temps = new List<PrinterTempDto>();
+        var settable = new List<PrinterNozzleDto>();
         var device = p["device"] as JsonObject;
 
         // Newer printers (H2 series) list each nozzle under "device" with "now" and "target" packed into one number.
@@ -181,17 +261,27 @@ internal sealed class BambuState
                 // H2C against Bambu Studio's own picture.
                 var name = nozzles.Count == 1 ? "Nozzle" : nozzles.Count == 2 && id is 0 or 1 ? (id == 0 ? "Right nozzle" : "Left nozzle") : $"Nozzle {id + 1}";
                 temps.Add(new PrinterTempDto(name, t.Now, t.Target));
+                if (id is >= 0 and <= 3 && settable.All(s => s.Id != id)) settable.Add(new PrinterNozzleDto(id, name, NozzleMax(device, id)));
             }
         }
         else if (Number(p["nozzle_temper"]) is { } nozzle)
         {
             temps.Add(new PrinterTempDto("Nozzle", Math.Round(nozzle), Target(Number(p["nozzle_target_temper"]))));
+            settable.Add(new PrinterNozzleDto(0, "Nozzle", NozzleMaxC));
         }
 
+        var hasBed = false;
+
         if (Packed(((device?["bed"] as JsonObject)?["info"] as JsonObject)?["temp"]) is { } bed)
+        {
             temps.Add(new PrinterTempDto("Bed", bed.Now, bed.Target));
+            hasBed = true;
+        }
         else if (Number(p["bed_temper"]) is { } bedOld)
+        {
             temps.Add(new PrinterTempDto("Bed", Math.Round(bedOld), Target(Number(p["bed_target_temper"]))));
+            hasBed = true;
+        }
 
         if (Packed(((device?["ctc"] as JsonObject)?["info"] as JsonObject)?["temp"]) is { } chamber)
             temps.Add(new PrinterTempDto("Chamber", chamber.Now, chamber.Target));
@@ -219,6 +309,22 @@ internal sealed class BambuState
         }
 
         var running = state is "RUNNING" or "PAUSE" or "PREPARE";
+        var fun = Str(p["fun"]);
+        var twoNozzles = TwoNozzles(p);
+        var fans = ReadFans(p, device, fun, out var fansByCommand, out var air);
+
+        // What can be calibrated. Bed levelling and vibration compensation are on every printer; motor noise is a
+        // bit the printer sets itself; the other two are what Bambu Studio lists for the printers built like this one.
+        var calibrations = new List<string>();
+        if (fun is not null)
+        {
+            calibrations.Add("bedLevelling");
+            calibrations.Add("vibration");
+            if (FlagBit(fun, 10)) calibrations.Add("motorNoise");
+            if (twoNozzles) calibrations.Add("nozzleOffset");
+            if (device is not null) calibrations.Add("highTempBed");
+        }
+
         return new PrinterReadings(
             State: state is null ? null : DeviceText(state, 20),
             Job: Str(p["subtask_name"]) is { Length: > 0 } job ? DeviceText(job, 120) : null,
@@ -234,15 +340,107 @@ internal sealed class BambuState
             Ams: ReadAms(p),
             // Only printers with a heated chamber list it under "device".
             ChamberControl: (device?["ctc"] as JsonObject)?["info"] is JsonObject,
-            HomesByCommand: FlagBit(Str(p["fun"]), 32),
+            HomesByCommand: FlagBit(fun, 32),
             // Printers that report a "device" part (the H2 series) fetch a print file by "ftp:///<name>"; the older
             // ones (X1, P1, A1) by "file:///sdcard/<name>".
             NewerLayout: device is not null,
-            TwoNozzles: TwoNozzles(p),
+            TwoNozzles: twoNozzles,
             // The printer numbers its nozzles 0 (right, the main one) and 1 (left).
             RightNozzleMm: NozzleMm(device, 0),
-            LeftNozzleMm: NozzleMm(device, 1));
+            LeftNozzleMm: NozzleMm(device, 1),
+            Nozzles: settable,
+            BedMaxC: hasBed ? (device is not null ? BedMaxNewC : BedMaxOldC) : null,
+            // Bit 39: the bed takes its own command ("set_bed_temp"); else the G-code M140 (Bambu Studio's command_set_bed).
+            BedByCommand: FlagBit(fun, 39),
+            Fans: fans,
+            FansByCommand: fansByCommand,
+            Air: air,
+            Calibrations: calibrations,
+            Stage: running && Int(p["stg_cur"]) is { } stage && Stages.TryGetValue(stage, out var doing) ? doing : null);
     }
+
+    /// <summary>What the printer says the nozzle with this number stands ("tm"), when it says so; else what every Bambu nozzle stands.</summary>
+    private static int NozzleMax(JsonObject? device, int id)
+    {
+        if ((device?["nozzle"] as JsonObject)?["info"] is JsonArray nozzles)
+        {
+            foreach (var n in nozzles)
+            {
+                if (n is JsonObject o && Int(o["id"]) == id && Int(o["tm"]) is { } max and >= 200) return Math.Min(max, NozzleCeilingC);
+            }
+        }
+        return NozzleMaxC;
+    }
+
+    /// <summary>
+    /// The fans. Newer printers describe their air handling under "device.airduct": each part with its number
+    /// (bits 4 and up of "id"; the low four bits say fan or flap), how fast it runs (low byte of "state", in percent),
+    /// and for each air mode which fans can be set ("ctrl") and which it keeps off ("off"). Older printers only give
+    /// three speeds; all three can be set.
+    /// </summary>
+    private static List<PrinterFanDto> ReadFans(JsonObject p, JsonObject? device, string? fun, out bool byCommand, out PrinterAirDto? air)
+    {
+        var fans = new List<PrinterFanDto>();
+        air = null;
+        byCommand = false;
+        if (device?["airduct"] is JsonObject duct)
+        {
+            byCommand = true;
+            var current = Int(duct["modeCur"]);
+            var settable = new HashSet<int>();
+            var off = new HashSet<int>();
+            var offered = new List<string>();
+            if (duct["modeList"] is JsonArray modes)
+            {
+                foreach (var m in modes)
+                {
+                    if (m is not JsonObject mode || Int(mode["modeId"]) is not { } modeId) continue;
+                    if (AirModes.FirstOrDefault(a => a.Value == modeId).Key is { } known && !offered.Contains(known)) offered.Add(known);
+                    if (modeId != current) continue;
+                    foreach (var c in mode["ctrl"] as JsonArray ?? new JsonArray()) if (Int(c) is { } v and >= 0) settable.Add(v >> 4);
+                    foreach (var c in mode["off"] as JsonArray ?? new JsonArray()) if (Int(c) is { } v and >= 0) off.Add(v >> 4);
+                }
+            }
+            if (duct["parts"] is JsonArray parts)
+            {
+                foreach (var part in parts)
+                {
+                    if (fans.Count == 8) break;
+                    if (part is not JsonObject o || Int(o["id"]) is not { } raw || raw < 0 || (raw & 0xF) != 0) continue; // 0 = a fan
+                    var id = raw >> 4;
+                    if (!FanNames.TryGetValue(id, out var name) || fans.Any(f => f.Id == id)) continue;
+                    var percent = Int(o["state"]) is { } s and >= 0 ? Math.Min(100, s & 0xFF) : (int?)null;
+                    fans.Add(new PrinterFanDto(id, name, percent, off.Contains(id) ? "off" : settable.Contains(id) ? "set" : "auto"));
+                }
+            }
+            var modeName = AirModes.FirstOrDefault(a => a.Value == current).Key;
+            // Bit 46: in cooling mode one fan can be turned to filtering the chamber air ("subMode" 1).
+            bool? filter = modeName == "cooling" && FlagBit(fun, 46) ? Int(duct["subMode"]) == 1 : null;
+            if (offered.Count > 0) air = new PrinterAirDto(offered.Contains(modeName ?? "") ? modeName : null, offered, filter);
+            return fans;
+        }
+
+        // Older printers: one number with a byte per fan (0 to 255), or three texts counting 0 to 15.
+        int?[] speeds;
+        if (Number(p["fan_gear"]) is { } gear and >= 0 and <= uint.MaxValue)
+        {
+            var g = (uint)gear;
+            speeds = new int?[] { Percent255(g & 0xFF), Percent255((g >> 8) & 0xFF), Percent255((g >> 16) & 0xFF) };
+        }
+        else
+        {
+            speeds = new[] { Percent15(Int(p["cooling_fan_speed"])), Percent15(Int(p["big_fan1_speed"])), Percent15(Int(p["big_fan2_speed"])) };
+        }
+        for (var i = 0; i < speeds.Length; i++)
+        {
+            if (speeds[i] is { } percent) fans.Add(new PrinterFanDto(i + 1, FanNames[i + 1], percent, "set"));
+        }
+        return fans;
+    }
+
+    private static int Percent255(uint value) => (int)Math.Round(value / 2.55);
+
+    private static int? Percent15(int? value) => value is >= 0 and <= 15 ? (int)Math.Round(value.Value / 0.15) : null;
 
     private static bool TwoNozzles(JsonObject print) =>
         ((print["device"] as JsonObject)?["extruder"] as JsonObject)?["info"] is JsonArray { Count: >= 2 };
@@ -350,6 +548,7 @@ internal sealed class BambuState
     {
         "gcode_state", "subtask_name", "mc_percent", "mc_remaining_time", "layer_num", "total_layer_num", "print_error", "wifi_signal",
         "nozzle_temper", "nozzle_target_temper", "bed_temper", "bed_target_temper", "chamber_temper", "lights_report", "ams", "device", "fun",
+        "stg_cur", "fan_gear", "cooling_fan_speed", "big_fan1_speed", "big_fan2_speed",
     };
 
     /// <summary>Far more than a real printer's state (about 12 kB); a device that makes it grow past this is started afresh.</summary>

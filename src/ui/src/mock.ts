@@ -403,7 +403,20 @@ export function createMockBackend() {
     chamberMaxC: null,
     jobs: [],
     updatedAt: null,
+    nozzles: [],
+    bedMaxC: null,
+    fans: [],
+    air: null,
+    calibrations: [],
+    stage: null,
   };
+  /** Which fans each air mode lets the user set, keeps off, or runs by itself (as a real H2C reports them). */
+  const printerFanModes = (mode: "cooling" | "heating" | null, fans: PrinterStatus["fans"]): PrinterStatus["fans"] =>
+    fans.map((f) => ({
+      ...f,
+      mode: mode === "heating" ? (f.id === 1 ? "set" : f.id === 6 ? "auto" : "off") : f.id === 6 ? "off" : "set",
+      percent: mode === "heating" && (f.id === 2 || f.id === 3) ? 0 : f.percent,
+    }));
   /** What the preview "finds" in whatever file is chosen. */
   const printerMockJob: PrinterStatus["jobs"][number] = {
     name: "Cable clip x4.gcode.3mf",
@@ -466,6 +479,46 @@ export function createMockBackend() {
       case "home":
         if (printing) throw new RpcError("unsafe", "The printer is not homed while a print is running.");
         return;
+      case "setNozzleTarget":
+      case "setBedTarget": {
+        const nozzle = method === "setNozzleTarget" ? printerStatus.nozzles.find((n) => n.id === (params?.nozzle ?? 0)) : undefined;
+        if (method === "setNozzleTarget" && !nozzle) throw new RpcError("invalidArgs", "The printer has no nozzle with that number.");
+        const name = nozzle?.name ?? "Bed";
+        const max = nozzle?.maxC ?? printerStatus.bedMaxC ?? 100;
+        if (printing) throw new RpcError("unsafe", `The ${name.toLowerCase()}'s temperature is not changed while a print is running: the print sets it itself.`);
+        const t = Math.round(Number(params?.tempC));
+        if (!Number.isFinite(t)) throw new RpcError("invalidArgs", "Give a temperature in °C, or 0 for off.");
+        if (t < 0 || t > max) throw new RpcError("unsafe", `The ${name.toLowerCase()} can be set up to ${max} °C, or to 0 for off.`);
+        printerStatus = { ...printerStatus, temps: printerStatus.temps.map((x) => (x.name === name ? { ...x, targetC: t === 0 ? null : t } : x)) };
+        return;
+      }
+      case "setFan": {
+        const fan = printerStatus.fans.find((f) => f.id === params?.fan);
+        if (!fan) throw new RpcError("invalidArgs", "The printer has no fan with that number.");
+        if (fan.mode !== "set") throw new RpcError("unavailable", `The ${fan.name.toLowerCase()} cannot be set in the air mode the printer is in.`);
+        if (printing && !params?.duringPrint) throw new RpcError("unsafe", "A print is running, and changing a fan now can spoil it. Confirm it to change it anyway.");
+        const percent = Math.round(Number(params?.percent) / 10) * 10;
+        printerStatus = { ...printerStatus, fans: printerStatus.fans.map((f) => (f.id === fan.id ? { ...f, percent } : f)) };
+        return;
+      }
+      case "setAirMode": {
+        const air = printerStatus.air;
+        if (!air) throw new RpcError("unavailable", "This printer has no air modes that RigControl can switch.");
+        if (!air.modes.includes(params?.mode)) throw new RpcError("invalidArgs", "Choose one of the printer's air modes: cooling, heating.");
+        if (printing && !params?.duringPrint) throw new RpcError("unsafe", "A print is running, and changing the air mode now can spoil it. Confirm it to change it anyway.");
+        printerStatus = {
+          ...printerStatus,
+          air: { ...air, mode: params.mode, filter: params.mode === "cooling" ? false : null },
+          fans: printerFanModes(params.mode, printerStatus.fans),
+        };
+        return;
+      }
+      case "setAirFilter": {
+        const air = printerStatus.air;
+        if (!air || air.filter === null) throw new RpcError("unavailable", "The printer has no air filter switch in the mode it is in.");
+        printerStatus = { ...printerStatus, air: { ...air, filter: !!params?.on } };
+        return;
+      }
       default:
         throw new RpcError("invalidArgs", `"${method}" is not something a queue can do.`);
     }
@@ -1788,7 +1841,37 @@ export function createMockBackend() {
               },
             ],
             updatedAt: new Date().toISOString(),
+            nozzles: [
+              { id: 0, name: "Right nozzle", maxC: 350 },
+              { id: 1, name: "Left nozzle", maxC: 300 },
+            ],
+            bedMaxC: 120,
+            fans: [
+              { id: 1, name: "Part cooling fan", percent: 0, mode: "set" },
+              { id: 2, name: "Auxiliary fan", percent: 0, mode: "set" },
+              { id: 3, name: "Exhaust fan", percent: 30, mode: "set" },
+              { id: 6, name: "Heating fan", percent: 0, mode: "off" },
+            ],
+            air: { mode: "cooling", modes: ["cooling", "heating"], filter: false },
+            calibrations: ["bedLevelling", "vibration", "motorNoise", "nozzleOffset", "highTempBed"],
+            stage: null,
           };
+          emitLater("printer.status", printerStatus);
+          return ok(printerStatus);
+        }
+        case "printer.startCalibration": {
+          if (printerStatus.connection !== "online") throw new RpcError("unavailable", "The printer isn't connected right now.");
+          if (["RUNNING", "PAUSE", "PREPARE"].includes(printerStatus.state ?? "")) throw new RpcError("unsafe", "A calibration is not started while a print is running.");
+          const steps: string[] = params?.steps ?? [];
+          if (steps.length === 0) throw new RpcError("invalidArgs", "Choose at least one calibration step.");
+          const words: Record<string, string> = {
+            bedLevelling: "Levelling the bed",
+            vibration: "Vibration compensation",
+            motorNoise: "Motor noise cancellation",
+            nozzleOffset: "Nozzle offset calibration",
+            highTempBed: "High-temperature bed levelling",
+          };
+          printerStatus = { ...printerStatus, state: "RUNNING", job: "Calibration", percent: 0, layer: null, totalLayers: null, stage: words[steps[0] ?? ""] ?? null };
           emitLater("printer.status", printerStatus);
           return ok(printerStatus);
         }
@@ -1804,6 +1887,11 @@ export function createMockBackend() {
         case "printer.startDrying":
         case "printer.stopDrying":
         case "printer.home":
+        case "printer.setNozzleTarget":
+        case "printer.setBedTarget":
+        case "printer.setFan":
+        case "printer.setAirMode":
+        case "printer.setAirFilter":
           printerAct(method.slice("printer.".length), params);
           return ok(printerStatus);
         case "printer.inspectJob":

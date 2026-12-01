@@ -1,9 +1,20 @@
 import { useState } from "react";
 import { call } from "../bridge";
 import { useAction, useLive, useQuery } from "../hooks";
-import type { PrinterAms, PrinterJob, PrinterQueueResult, PrinterQueueStep, PrinterSlice, PrinterSlicer, PrinterStatus, PrinterTemp } from "../types";
+import type {
+  PrinterAms,
+  PrinterCalibration,
+  PrinterFan,
+  PrinterJob,
+  PrinterQueueResult,
+  PrinterQueueStep,
+  PrinterSlice,
+  PrinterSlicer,
+  PrinterStatus,
+  PrinterTemp,
+} from "../types";
 import { fmtTemp, toUnit, unitLabel, useTempUnit, type TempUnit } from "../units";
-import { Loading, Meter, Notice, Switch, useConfirm } from "../components/controls";
+import { Loading, Meter, Notice, Segmented, Slider, Switch, useConfirm } from "../components/controls";
 
 /** The printer's own words for what it is doing, in plain English. Anything else is shown as it came. */
 const STATE_WORDS: Record<string, string> = {
@@ -588,6 +599,167 @@ function ChamberRow(props: { status: PrinterStatus; unit: TempUnit; busy: string
   );
 }
 
+/** A nozzle or the bed: a target that can be set while nothing is printing. */
+function HeatRow(props: {
+  label: string;
+  now: PrinterTemp | undefined;
+  maxC: number;
+  /** What the box starts with when the part is not being heated. */
+  startC: number;
+  unit: TempUnit;
+  busy: string | null;
+  printing: boolean;
+  onSet: (tempC: number) => void;
+  onOff: () => void;
+}) {
+  const { label, now, maxC, unit, busy, printing } = props;
+  const [temp, setTemp] = useState(() => String(Math.round(toUnit(now?.targetC ?? props.startC, unit))));
+  const tempC = typedToC(temp, unit);
+  const ok = tempC !== null && tempC >= 1 && tempC <= maxC;
+
+  return (
+    <div className="field">
+      <div className="field-label">
+        <span>{label}</span>
+        <span className="sub">
+          {now?.targetC ? `Heating to ${shownTemp(now.targetC, unit)}.` : "Off."}{" "}
+          {printing ? "The print sets this itself while it runs." : `Can be set up to ${shownTemp(maxC, unit)}.`}
+        </span>
+      </div>
+      <div className="field-control">
+        <div className="row" style={{ justifyContent: "flex-end" }}>
+          <input
+            className="input num"
+            style={{ width: 64 }}
+            value={temp}
+            inputMode="numeric"
+            aria-label={`${label} temperature in ${unitLabel(unit)}`}
+            disabled={busy !== null || printing}
+            onChange={(e) => setTemp(e.target.value)}
+          />
+          <span className="sub">{unitLabel(unit)}</span>
+          <button
+            className="btn small"
+            disabled={busy !== null || printing || !ok}
+            title={printing ? "Not while a print is running" : ok ? undefined : `Up to ${shownTemp(maxC, unit)}`}
+            onClick={() => props.onSet(tempC!)}
+          >
+            Set
+          </button>
+          <button className="btn small" disabled={busy !== null || printing} title={printing ? "Not while a print is running" : undefined} onClick={props.onOff}>
+            Off
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** One fan: how fast it runs, and a slider when the air mode the printer is in leaves it to the user. */
+function FanRow(props: { fan: PrinterFan; busy: string | null; onSet: (percent: number) => void }) {
+  const { fan, busy } = props;
+  return (
+    <div className="field">
+      <div className="field-label">
+        <span>{fan.name}</span>
+        <span className="sub">
+          {fan.mode === "off"
+            ? "Stays off in this air mode."
+            : fan.mode === "auto"
+              ? `The printer runs it by itself in this air mode${fan.percent ? ` (${fan.percent}% now)` : ""}.`
+              : fan.percent === null
+                ? "Speed not reported."
+                : fan.percent === 0
+                  ? "Off."
+                  : `Running at ${fan.percent}%.`}
+        </span>
+      </div>
+      <div className="field-control">
+        {fan.mode === "set" && (
+          <Slider
+            label={`${fan.name} speed`}
+            value={fan.percent ?? 0}
+            min={0}
+            max={100}
+            step={10}
+            disabled={busy !== null}
+            format={(v) => (v === 0 ? "Off" : `${v}%`)}
+            onCommit={(v) => {
+              if (v !== (fan.percent ?? 0)) props.onSet(v);
+            }}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+const CALIBRATION_WORDS: Record<PrinterCalibration, { label: string; about: string }> = {
+  bedLevelling: { label: "Bed levelling", about: "Measures the build plate so the first layer goes down evenly." },
+  vibration: { label: "Vibration compensation", about: "Measures how the printer shakes at speed. It is loud for a moment." },
+  motorNoise: { label: "Motor noise cancellation", about: "Tunes the motors so they run more quietly." },
+  nozzleOffset: { label: "Nozzle offset calibration", about: "Measures where the two nozzles sit relative to each other." },
+  highTempBed: {
+    label: "High-temperature bed levelling",
+    about: "Levels the bed while it is hot, for materials printed on a hot bed. Unload the filament from the nozzles first, or it can soften inside them.",
+  },
+};
+
+/** What "Full calibration" runs: everything except the hot-bed levelling, which needs the filament unloaded first. */
+const FULL_CALIBRATION: PrinterCalibration[] = ["bedLevelling", "vibration", "motorNoise", "nozzleOffset"];
+
+function CalibrationPanel(props: { status: PrinterStatus; busy: string | null; printing: boolean; start: (steps: PrinterCalibration[]) => void }) {
+  const { status, busy, printing } = props;
+  const [chosen, setChosen] = useState<PrinterCalibration[]>([]);
+  const full = status.calibrations.filter((s) => FULL_CALIBRATION.includes(s));
+  const picked = status.calibrations.filter((s) => chosen.includes(s));
+
+  return (
+    <section className="panel" aria-label="Calibration">
+      <div className="panel-head">
+        <div>
+          <h2>Calibration</h2>
+          <div className="sub">
+            The printer runs these by itself and shows them as a job. It moves, heats up and can take a good while, so start them with an empty build
+            plate and nothing in the way inside the printer.
+          </div>
+        </div>
+        <button className="btn" disabled={busy !== null || printing || full.length === 0} title={printing ? "Not while the printer is busy" : undefined} onClick={() => props.start(full)}>
+          {busy === "calibrate" ? "Starting…" : "Full calibration"}
+        </button>
+      </div>
+      {status.calibrations.map((step) => (
+        <div className="field" key={step}>
+          <div className="field-label">
+            <span>{CALIBRATION_WORDS[step].label}</span>
+            <span className="sub">{CALIBRATION_WORDS[step].about}</span>
+          </div>
+          <div className="field-control">
+            <Switch
+              checked={chosen.includes(step)}
+              disabled={busy !== null || printing}
+              label={chosen.includes(step) ? "Chosen" : "Not chosen"}
+              onChange={(on) => setChosen((all) => (on ? [...all, step] : all.filter((s) => s !== step)))}
+            />
+          </div>
+        </div>
+      ))}
+      <div className="spread">
+        <span className="sub">
+          {printing
+            ? "Calibrations are not started while the printer is busy."
+            : picked.length === 0
+              ? "Choose the steps you want, or press Full calibration."
+              : `${picked.length} step${picked.length === 1 ? "" : "s"} chosen.`}
+        </span>
+        <button className="btn small" disabled={busy !== null || printing || picked.length === 0} onClick={() => props.start(picked)}>
+          Start the chosen steps
+        </button>
+      </div>
+    </section>
+  );
+}
+
 export function Printer() {
   const { data: status, setData, error } = useLive("printer.status", "printer.getStatus");
   const { busy, run } = useAction();
@@ -647,6 +819,54 @@ export function Printer() {
     if (ok) await send("home", "Home all axes", "printer.home", undefined, "The printer is homing.");
   };
 
+  /** Bumped when a fan change is called off, so its slider goes back to what the fan is really doing. */
+  const [fanReset, setFanReset] = useState(0);
+
+  /** Fans and air may be changed during a print, once the user has agreed. Null when they said no. */
+  const agreedDuringPrint = async (what: string): Promise<{ duringPrint?: true } | null> => {
+    if (!printing) return {};
+    const ok = await confirm({
+      title: `Change ${what} during the print?`,
+      body: "Changing it while the printer is printing can affect how the print comes out.",
+      confirmLabel: collecting ? "Add to the queue" : "Change anyway",
+    });
+    return ok ? { duringPrint: true } : null;
+  };
+
+  const setFan = async (fan: PrinterFan, percent: number) => {
+    const agreed = await agreedDuringPrint(`the ${fan.name.toLowerCase()}`);
+    if (!agreed) {
+      setFanReset((n) => n + 1);
+      return;
+    }
+    await send(`fan-${fan.id}`, `Set the ${fan.name.toLowerCase()} to ${percent === 0 ? "off" : `${percent}%`}`, "printer.setFan", { fan: fan.id, percent, ...agreed });
+  };
+
+  const setAirMode = async (mode: "cooling" | "heating") => {
+    const agreed = await agreedDuringPrint("the air mode");
+    if (agreed) await send("air", `Switch the air to ${mode}`, "printer.setAirMode", { mode, ...agreed }, `The printer's air is set for ${mode}.`);
+  };
+
+  const setAirFilter = async (on: boolean) => {
+    const agreed = await agreedDuringPrint("the air filter");
+    if (agreed) await send("air", `Switch the air filter ${on ? "on" : "off"}`, "printer.setAirFilter", { on, ...agreed });
+  };
+
+  const calibrate = async (steps: PrinterCalibration[]) => {
+    if (steps.length === 0) return;
+    const names = steps.map((s) => CALIBRATION_WORDS[s].label.toLowerCase()).join(", ");
+    const ok = await confirm({
+      title: "Start this calibration?",
+      body:
+        `The printer will run: ${names}. The print head and the bed move and heat up by themselves, and it can take a good while. ` +
+        "Take any finished print off the plate first, and make sure nothing is in the way inside the printer." +
+        (steps.includes("highTempBed") ? " For the high-temperature bed levelling, unload the filament from the nozzles first." : ""),
+      confirmLabel: "Start calibration",
+    });
+    // Never queued: the printer runs a calibration as a job of its own.
+    if (ok) await direct("calibrate", "printer.startCalibration", { steps }, "The printer is calibrating.");
+  };
+
   const forget = async () => {
     const ok = await confirm({
       title: "Forget this printer?",
@@ -704,6 +924,7 @@ export function Printer() {
               <div>
                 <h2>{STATE_WORDS[state] ?? state}</h2>
                 {status.job && <div className="sub">{status.job}</div>}
+                {status.stage && <div className="sub">{status.stage}</div>}
               </div>
               <div className="row">
                 {printing && state === "PAUSE" && (
@@ -752,9 +973,80 @@ export function Printer() {
             </div>
           </section>
 
-          {(status.chamberMaxC !== null || status.lightOn !== null) && (
-            <section className="panel" aria-label="Chamber">
+          {(status.nozzles.length > 0 || status.bedMaxC !== null || status.chamberMaxC !== null || status.fans.length > 0 || status.lightOn !== null) && (
+            <section className="panel" aria-label="Heating and cooling">
+              <div className="panel-head">
+                <h2>Heating and cooling</h2>
+              </div>
+              {status.nozzles.map((n) => (
+                <HeatRow
+                  key={`nozzle-${n.id}`}
+                  label={n.name}
+                  now={status.temps.find((t) => t.name === n.name)}
+                  maxC={n.maxC}
+                  startC={220}
+                  unit={unit}
+                  busy={busy}
+                  printing={printing}
+                  onSet={(tempC) =>
+                    void send(`nozzle-${n.id}`, `Heat the ${n.name.toLowerCase()} to ${shownTemp(tempC, unit)}`, "printer.setNozzleTarget", { nozzle: n.id, tempC }, `The ${n.name.toLowerCase()} target is set.`)
+                  }
+                  onOff={() => void send(`nozzle-${n.id}`, `Switch the ${n.name.toLowerCase()} heating off`, "printer.setNozzleTarget", { nozzle: n.id, tempC: 0 }, `The ${n.name.toLowerCase()} heating is off.`)}
+                />
+              ))}
+              {status.bedMaxC !== null && (
+                <HeatRow
+                  label="Bed"
+                  now={status.temps.find((t) => t.name === "Bed")}
+                  maxC={status.bedMaxC}
+                  startC={60}
+                  unit={unit}
+                  busy={busy}
+                  printing={printing}
+                  onSet={(tempC) => void send("bed", `Heat the bed to ${shownTemp(tempC, unit)}`, "printer.setBedTarget", { tempC }, "The bed target is set.")}
+                  onOff={() => void send("bed", "Switch the bed heating off", "printer.setBedTarget", { tempC: 0 }, "The bed heating is off.")}
+                />
+              )}
               {status.chamberMinC !== null && status.chamberMaxC !== null && <ChamberRow status={status} unit={unit} busy={busy} send={send} />}
+              {status.air && (
+                <div className="field">
+                  <div className="field-label">
+                    <span>Air mode</span>
+                    <span className="sub">
+                      {status.air.mode === "heating"
+                        ? "Heating: keeps the warmth in and circulates the air, for ABS, ASA, PC and PA."
+                        : status.air.mode === "cooling"
+                          ? "Cooling: moves fresh air through the chamber, for PLA, PETG and TPU."
+                          : "The printer is in an air mode of its own."}
+                    </span>
+                  </div>
+                  <div className="field-control">
+                    <Segmented
+                      label="Air mode"
+                      value={status.air.mode ?? ("" as "cooling" | "heating")}
+                      disabled={busy !== null}
+                      options={status.air.modes.map((m) => ({ value: m, label: m === "cooling" ? "Cooling" : "Heating" }))}
+                      onChange={(m) => {
+                        if (m !== status.air?.mode) void setAirMode(m);
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+              {status.air && status.air.filter !== null && (
+                <div className="field">
+                  <div className="field-label">
+                    <span>Air filter</span>
+                    <span className="sub">Turns one fan to filtering the chamber air. That fan then cools less.</span>
+                  </div>
+                  <div className="field-control">
+                    <Switch checked={status.air.filter} disabled={busy !== null} label={status.air.filter ? "On" : "Off"} onChange={(on) => void setAirFilter(on)} />
+                  </div>
+                </div>
+              )}
+              {status.fans.map((f) => (
+                <FanRow key={`fan-${f.id}-${fanReset}`} fan={f} busy={busy} onSet={(percent) => void setFan(f, percent)} />
+              ))}
               {status.lightOn !== null && (
                 <div className="field">
                   <div className="field-label">
@@ -773,6 +1065,8 @@ export function Printer() {
               )}
             </section>
           )}
+
+          {status.calibrations.length > 0 && <CalibrationPanel status={status} busy={busy} printing={printing} start={(steps) => void calibrate(steps)} />}
 
           {status.ams.length > 0 && (
             <section className="panel" aria-label="Filament">
