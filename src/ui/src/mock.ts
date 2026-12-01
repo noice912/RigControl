@@ -22,6 +22,7 @@ import type {
   ModuleInfo,
   NvidiaOverclock,
   NvidiaPower,
+  PrinterStatus,
   Scene,
   SensorSnapshot,
 } from "./types";
@@ -376,7 +377,99 @@ export function createMockBackend() {
       message: "OpenRGB is not installed.",
     },
     { name: "cpu", displayName: "Processor", state: "ready", message: null },
+    { name: "printer", displayName: "3D printer", state: "ready", message: null },
   ];
+
+  // ---- 3D printer: nothing paired until "Connect" is pressed in the preview
+  const printerNotPaired: PrinterStatus = {
+    paired: false,
+    name: "",
+    address: "",
+    connection: "notPaired",
+    message: null,
+    firmware: null,
+    state: null,
+    job: null,
+    percent: null,
+    minutesLeft: null,
+    layer: null,
+    totalLayers: null,
+    temps: [],
+    lightOn: null,
+    errorCode: null,
+    wifiSignal: null,
+    ams: [],
+    chamberMinC: null,
+    chamberMaxC: null,
+    jobs: [],
+    updatedAt: null,
+  };
+  /** What the preview "finds" in whatever file is chosen. */
+  const printerMockJob: PrinterStatus["jobs"][number] = {
+    name: "Cable clip x4.gcode.3mf",
+    sizeMB: 3.4,
+    plates: [
+      {
+        plate: 1,
+        minutes: 91,
+        filaments: [
+          { id: 1, type: "PLA", color: "#D02727", grams: 12.6, nozzle: null },
+          { id: 2, type: "PETG-CF", color: "#16B08E", grams: 10.5, nozzle: null },
+        ],
+      },
+      { plate: 2, minutes: 40, filaments: [{ id: 3, type: "ABS", color: "#222222", grams: 31, nozzle: null }] },
+    ],
+    onPrinter: false,
+  };
+  let printerStatus: PrinterStatus = printerNotPaired;
+  /** One of the printer's controls, as the real module answers it (limits included). */
+  const printerAct = (method: string, params: any): void => {
+    if (printerStatus.connection !== "online") throw new RpcError("unavailable", "The printer isn't connected right now.");
+    const printing = ["RUNNING", "PAUSE", "PREPARE"].includes(printerStatus.state ?? "");
+    const unitOf = () => {
+      const a = printerStatus.ams.find((x) => x.unit === params?.unit);
+      if (!a) throw new RpcError("invalidArgs", "The printer has no filament unit with that number.");
+      if (!a.canDry) throw new RpcError("unavailable", `AMS ${a.unit} (${a.name}) has no drying that RigControl can start.`);
+      return a;
+    };
+    const setUnit = (unit: number, change: Partial<PrinterStatus["ams"][number]>) => {
+      printerStatus = { ...printerStatus, ams: printerStatus.ams.map((x) => (x.unit === unit ? { ...x, ...change } : x)) };
+    };
+    switch (method) {
+      case "setLight":
+        printerStatus = { ...printerStatus, lightOn: !!params?.on };
+        return;
+      case "pause":
+      case "resume":
+        printerStatus = { ...printerStatus, state: method === "pause" ? "PAUSE" : "RUNNING" };
+        return;
+      case "stop":
+        printerStatus = { ...printerStatus, state: "FAILED", minutesLeft: null };
+        return;
+      case "setChamberTarget": {
+        const t = Math.round(Number(params?.tempC));
+        if (t !== 0 && (t < 40 || t > 65)) throw new RpcError("unsafe", "The chamber can be set from 40 to 65 °C, or to 0 for off.");
+        printerStatus = { ...printerStatus, temps: printerStatus.temps.map((x) => (x.name === "Chamber" ? { ...x, targetC: t === 0 ? null : t } : x)) };
+        return;
+      }
+      case "startDrying": {
+        const a = unitOf();
+        if (printing) throw new RpcError("unsafe", "Drying is not started while a print is running, so the filament in use is never heated.");
+        const t = Math.round(Number(params?.tempC));
+        if (t < a.dryMinC! || t > a.dryMaxC!) throw new RpcError("unsafe", `AMS ${a.unit} (${a.name}) dries between ${a.dryMinC} and ${a.dryMaxC} °C.`);
+        setUnit(a.unit, { dryMinutesLeft: Number(params?.hours) * 60, dryTargetC: t });
+        return;
+      }
+      case "stopDrying":
+        setUnit(unitOf().unit, { dryMinutesLeft: null, dryTargetC: null });
+        return;
+      case "home":
+        if (printing) throw new RpcError("unsafe", "The printer is not homed while a print is running.");
+        return;
+      default:
+        throw new RpcError("invalidArgs", `"${method}" is not something a queue can do.`);
+    }
+  };
 
   const cpuSetting = (
     key: CpuPowerSetting["key"],
@@ -1618,6 +1711,171 @@ export function createMockBackend() {
                     ? "30C070"
                     : "F0B44C";
           return ok({ width: 48, height: 27, pixels: px });
+        }
+        case "printer.getStatus":
+          return ok(printerStatus);
+        case "printer.pair": {
+          const address = String(params?.address ?? "");
+          if (!/^(10|192\.168|172\.(1[6-9]|2\d|3[01])|169\.254)\.\d{1,3}(\.\d{1,3}){1,2}$/.test(address))
+            throw new RpcError(
+              "invalidArgs",
+              "Type the printer's address the way its screen shows it, like 192.168.1.100. Only addresses on your own network are accepted.",
+            );
+          if (!/^[A-Za-z0-9]{4,32}$/.test(String(params?.accessCode ?? "")))
+            throw new RpcError("invalidArgs", "Type the access code from the printer's screen (Settings > LAN Only). It is made of letters and numbers.");
+          printerStatus = {
+            paired: true,
+            name: "Bambu Lab H2C",
+            address,
+            connection: "online",
+            message: null,
+            firmware: "01.03.00.00",
+            // Just finished, so the preview shows the controls that are refused during a print too.
+            state: "FINISH",
+            job: "Cable clip x4",
+            percent: 100,
+            minutesLeft: null,
+            layer: 164,
+            totalLayers: 164,
+            jobs: [],
+            chamberMinC: 40,
+            chamberMaxC: 65,
+            temps: [
+              { name: "Right nozzle", nowC: 48, targetC: null },
+              { name: "Left nozzle", nowC: 41, targetC: null },
+              { name: "Bed", nowC: 44, targetC: null },
+              { name: "Chamber", nowC: 38, targetC: null },
+            ],
+            lightOn: true,
+            errorCode: null,
+            wifiSignal: "-50dBm",
+            ams: [
+              {
+                unit: 1,
+                name: "AMS",
+                feeds: "right",
+                dryTargetC: null,
+                canDry: false,
+                dryMinC: null,
+                dryMaxC: null,
+                humidityPercent: 33,
+                tempC: 23.9,
+                dryMinutesLeft: null,
+                slots: [
+                  { slot: 1, type: null, filamentId: null, material: null, color: null, remainPercent: null },
+                  { slot: 2, type: "PETG-CF", filamentId: "GFG50", material: "PETG-CF", color: "#16B08E", remainPercent: 20 },
+                  { slot: 3, type: null, filamentId: null, material: null, color: null, remainPercent: null },
+                  { slot: 4, type: null, filamentId: null, material: null, color: null, remainPercent: null },
+                ],
+              },
+              {
+                unit: 2,
+                name: "AMS 2 Pro",
+                feeds: "left",
+                dryTargetC: 45,
+                canDry: true,
+                dryMinC: 45,
+                dryMaxC: 65,
+                humidityPercent: 18,
+                tempC: 44.7,
+                dryMinutesLeft: 1120,
+                slots: [
+                  { slot: 1, type: "PLA", filamentId: "GFA00", material: "PLA Silk+", color: "#D02727", remainPercent: 100 },
+                  { slot: 2, type: "PLA", filamentId: "GFA00", material: "PLA Basic", color: "#FEC600", remainPercent: 90 },
+                  { slot: 3, type: null, filamentId: null, material: null, color: null, remainPercent: null },
+                  { slot: 4, type: "PLA", filamentId: "GFA00", material: "PLA Silk", color: "#0047BB", remainPercent: 45 },
+                ],
+              },
+            ],
+            updatedAt: new Date().toISOString(),
+          };
+          emitLater("printer.status", printerStatus);
+          return ok(printerStatus);
+        }
+        case "printer.forget":
+          printerStatus = printerNotPaired;
+          emitLater("printer.status", printerStatus);
+          return ok(printerStatus);
+        case "printer.setLight":
+        case "printer.pause":
+        case "printer.resume":
+        case "printer.stop":
+        case "printer.setChamberTarget":
+        case "printer.startDrying":
+        case "printer.stopDrying":
+        case "printer.home":
+          printerAct(method.slice("printer.".length), params);
+          return ok(printerStatus);
+        case "printer.inspectJob":
+          return ok(printerMockJob);
+        case "printer.getSlicer":
+          return ok({
+            available: true,
+            name: "Bambu Studio",
+            problem: null,
+            buildPlates: ["Textured PEI Plate", "High Temp Plate", "Engineering Plate", "Supertack Plate", "Cool Plate"],
+            buildPlate: null,
+          });
+        case "printer.sliceModel": {
+          // The preview's file picker hands back a made-up path; whatever it is, it "slices" into a small boat.
+          const unit = printerStatus.ams.find((a) => a.unit === params?.unit);
+          const slot = unit?.slots.find((s) => s.slot === params?.slot);
+          if (!unit || !slot?.type) throw new RpcError("invalidArgs", "Choose the slot whose filament the model should be printed with.");
+          if (!params?.buildPlate) throw new RpcError("invalidArgs", "Choose the build plate that is on the printer.");
+          await new Promise((r) => setTimeout(r, 900));
+          return ok({
+            path: "C:\\Users\\you\\AppData\\Local\\RigControl\\printer\\slices\\preview\\Benchy.gcode.3mf",
+            job: {
+              name: "Benchy.gcode.3mf",
+              sizeMB: 3.3,
+              plates: [{ plate: 1, minutes: 41, filaments: [{ id: 1, type: slot.type, color: slot.color, grams: 11.8, nozzle: unit.feeds }] }],
+              onPrinter: false,
+            },
+            printer: "Bambu Lab H2C 0.4 nozzle",
+            process: "0.20mm Standard @BBL H2C",
+            filament: `Bambu ${slot.material ?? slot.type} @BBL H2C`,
+            unit: unit.unit,
+            slot: slot.slot,
+            buildPlate: String(params.buildPlate),
+          });
+        }
+        case "printer.sendJob": {
+          if (!printerStatus.paired) throw new RpcError("unavailable", "Connect a printer first.");
+          for (const percent of [0, 25, 50, 75]) {
+            emitLater("printer.upload", { name: printerMockJob.name, percent, done: false });
+            await new Promise((r) => setTimeout(r, 250));
+          }
+          // A file that was sliced in the preview keeps what the "slice" said about it.
+          const slicedHere = String(params?.path ?? "").includes("\\slices\\");
+          const sent = slicedHere
+            ? { name: "Benchy.gcode.3mf", sizeMB: 3.3, plates: [{ plate: 1, minutes: 41, filaments: [{ id: 1, type: "PLA", color: "#FEC600", grams: 11.8, nozzle: "left" }] }], onPrinter: true }
+            : { ...printerMockJob, onPrinter: true };
+          printerStatus = { ...printerStatus, jobs: [sent] };
+          emitLater("printer.upload", { name: sent.name, percent: 100, done: true });
+          return ok(sent);
+        }
+        case "printer.removeJob":
+          printerStatus = { ...printerStatus, jobs: printerStatus.jobs.filter((j) => j.name !== params?.name) };
+          return ok(printerStatus);
+        case "printer.startJob":
+          if (!printerStatus.jobs.some((j) => j.name === params?.name))
+            throw new RpcError("invalidArgs", "RigControl only starts or removes a file it sent itself since it was started. Send the file first.");
+          printerStatus = { ...printerStatus, state: "PREPARE", job: String(params?.name), percent: 0, layer: 0, minutesLeft: 91 };
+          return ok(printerStatus);
+        case "printer.runQueue": {
+          const steps: { method: string; args?: unknown }[] = params?.steps ?? [];
+          let failed = false;
+          const results = steps.map((s) => {
+            if (failed) return { method: s.method, outcome: "notRun", message: null };
+            try {
+              printerAct(s.method, s.args);
+              return { method: s.method, outcome: "done", message: null };
+            } catch (err) {
+              failed = true;
+              return { method: s.method, outcome: "failed", message: err instanceof Error ? err.message : String(err) };
+            }
+          });
+          return ok({ steps: results, status: printerStatus });
         }
         case "health.getReport":
           return ok(healthReport());

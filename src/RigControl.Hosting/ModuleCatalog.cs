@@ -70,6 +70,9 @@ public static class ModuleCatalog
         Module("health", "Health", WindowsOnly),
         // RigControl Link: linked phones through the relay (Settings > Phone).
         Module("link", "Phone link", WindowsOnly),
+        // A Bambu Lab printer on the local network (3D printer page). Connects out to it only once it is paired.
+        // The code is plain network code; only the Windows app has it in this version.
+        Module("printer", "3D printer", WindowsOnly),
     };
 
     public static ModuleDescriptor? Find(string name)

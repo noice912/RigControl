@@ -130,6 +130,7 @@ jobs:
             src/RigControl.Desktop \
             src/RigControl.Updates \
             src/RigControl.Link \
+            src/RigControl.Printer \
             tools/UpdateSigner \
             tools/DevEnroll \
             tools/LinkProbe \
@@ -139,7 +140,8 @@ jobs:
             tests/RigControl.Presence.Tests \
             tests/RigControl.Desktop.Tests \
             tests/RigControl.Updates.Tests \
-            tests/RigControl.Link.Tests
+            tests/RigControl.Link.Tests \
+            tests/RigControl.Printer.Tests
           do
             echo "::group::build $project"
             dotnet build "$project" -c Debug -f net8.0 $STRICT
@@ -156,7 +158,8 @@ jobs:
             tests/RigControl.Presence.Tests \
             tests/RigControl.Desktop.Tests \
             tests/RigControl.Updates.Tests \
-            tests/RigControl.Link.Tests
+            tests/RigControl.Link.Tests \
+            tests/RigControl.Printer.Tests
           do
             echo "::group::test $project"
             # A test that hangs is stopped after 3 minutes and named in the log, instead of using up the job.

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>RigControl.Printer</RootNamespace>
+    <!-- Plain network code: nothing here is tied to Windows. -->
+    <TargetFramework>$(RigPortableTfm)</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RigControl.Core\RigControl.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="RigControl.Printer.Tests" />
+  </ItemGroup>
+
+</Project>

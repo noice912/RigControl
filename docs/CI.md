@@ -45,6 +45,7 @@ Builds and tests only the parts that are meant for every system:
 | `src/RigControl.Lighting`, neutral flavour | `tests/RigControl.Lighting.Tests`, neutral flavour |
 | `src/RigControl.Presence` (Discord status), neutral flavour | `tests/RigControl.Presence.Tests`, neutral flavour |
 | `src/RigControl.Desktop` (the Linux and macOS app) | `tests/RigControl.Desktop.Tests` |
+| `src/RigControl.Printer` (3D printer; only the Windows app uses it so far) | `tests/RigControl.Printer.Tests` |
 
 Every warning is an error here. That is how a call that only exists on Windows is caught: the compiler warns about
 it (CA1416) and the job fails. Two kinds of warning stay warnings, because they depend on the date and not on the

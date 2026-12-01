@@ -15,13 +15,14 @@ import { Cpu } from "./pages/Cpu";
 import { Games } from "./pages/Games";
 import { Capture } from "./pages/Capture";
 import { Health } from "./pages/Health";
+import { Printer } from "./pages/Printer";
 import { Settings } from "./pages/Settings";
 import { Developer } from "./pages/Developer";
 import { UpdateBanner } from "./components/Updates";
 import { useGitHub } from "./components/GitHubAccount";
 import { isDevelopmentBuild, useRunningVersion } from "./components/VersionLabel";
 
-type Route = "overview" | "cooling" | "graphics" | "capture" | "lighting" | "drivers" | "cpu" | "games" | "audio" | "health" | "settings" | "developer";
+type Route = "overview" | "cooling" | "graphics" | "capture" | "lighting" | "drivers" | "cpu" | "games" | "audio" | "printer" | "health" | "settings" | "developer";
 
 /**
  * `module` is the module whose state the entry shows. `needs` is what the page cannot do without, when that is not
@@ -37,6 +38,8 @@ const NAV: { route: Route; label: string; icon: () => ReactNode; module?: string
   { route: "cpu", label: "CPU", icon: Icons.cpu, module: "cpu" },
   { route: "drivers", label: "Drivers", icon: Icons.drivers, module: "drivers" },
   { route: "audio", label: "Audio", icon: Icons.audio, needs: "host.audio" },
+  // Flagged only when the printer has to be paired again; a printer that is switched off is normal.
+  { route: "printer", label: "3D printer", icon: Icons.printer, module: "printer" },
   { route: "health", label: "Health", icon: Icons.health, needs: "health" },
   { route: "settings", label: "Settings", icon: Icons.settings },
   // Only for a GitHub account that may push to RigControl's repository (see `devHere` below).
@@ -135,6 +138,7 @@ export function App() {
     shownRoute === "drivers" ? <Drivers /> :
     shownRoute === "cpu" ? <Cpu /> :
     shownRoute === "games" ? <Games /> :
+    shownRoute === "printer" ? <Printer /> :
     shownRoute === "health" ? <Health /> :
     shownRoute === "settings" ? <Settings /> :
     shownRoute === "developer" ? <Developer /> : null;

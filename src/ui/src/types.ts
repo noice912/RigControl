@@ -905,7 +905,130 @@ export interface LinkStatus {
   keysUnreadable: boolean;
 }
 
+/** 3D printer page (printer.getStatus / "printer.status"): a Bambu Lab printer on the local network. */
+export interface PrinterTemp {
+  name: string;
+  nowC: number;
+  /** Null when that part is not being heated. */
+  targetC: number | null;
+}
+
+/** A sliced print file: what printer.inspectJob and printer.sendJob return. */
+export interface PrinterJob {
+  /** What the file is called on the printer. */
+  name: string;
+  sizeMB: number;
+  plates: {
+    plate: number;
+    /** The slicer's estimate, when it wrote one. */
+    minutes: number | null;
+    /** Empty when the file does not say; such a plate can only be started from the printer's screen. */
+    filaments: { id: number; type: string; color: string | null; grams: number | null; /** "left" or "right" on a file sliced for two nozzles. */ nozzle: string | null }[];
+  }[];
+  /** True once RigControl has put it on the printer. */
+  onPrinter: boolean;
+}
+
+/** printer.sliceModel: a model sliced for the paired printer, ready for printer.sendJob { path }. */
+export interface PrinterSlice {
+  path: string;
+  job: PrinterJob;
+  printer: string;
+  process: string;
+  filament: string;
+  unit: number;
+  slot: number;
+  /** The build plate it was sliced for, by the slicer's own name. */
+  buildPlate: string;
+}
+
+/** printer.getSlicer: whether models can be sliced here, and the build plates to choose from. */
+export interface PrinterSlicer {
+  available: boolean;
+  name: string;
+  problem: string | null;
+  buildPlates: string[];
+  /** The plate chosen last time for this printer; null until one has been chosen. */
+  buildPlate: string | null;
+}
+
+export interface PrinterSlot {
+  /** The plain kind ("PLA") where `material` may be the fuller name ("PLA Silk+"). Null for an empty slot. */
+  type: string | null;
+  /** The id the spool's tag gives for exactly this filament; null when unknown. */
+  filamentId: string | null;
+  slot: number;
+  /** Null for an empty slot. */
+  material: string | null;
+  /** "#RRGGBB", or null when the spool gave none. */
+  color: string | null;
+  remainPercent: number | null;
+}
+
+/** One filament unit (AMS). */
+export interface PrinterAms {
+  unit: number;
+  /** What the printer calls the unit ("AMS 2 Pro"). */
+  name: string;
+  /** The temperature of the drying run that is going on; null when none is. */
+  dryTargetC: number | null;
+  /** True for units with a heater RigControl knows the safe range of. */
+  canDry: boolean;
+  dryMinC: number | null;
+  dryMaxC: number | null;
+  /** On a printer with two nozzles: "left" or "right". Null on a printer with one. */
+  feeds: string | null;
+  /** Null on units that only report a level. */
+  humidityPercent: number | null;
+  tempC: number | null;
+  /** Null unless the unit is drying its filament right now. */
+  dryMinutesLeft: number | null;
+  slots: PrinterSlot[];
+}
+
+export interface PrinterStatus {
+  paired: boolean;
+  name: string;
+  address: string;
+  /** "offline": switched off or out of reach, tried again by itself. "refused": pair it again. */
+  connection: "notPaired" | "connecting" | "online" | "offline" | "refused";
+  message: string | null;
+  firmware: string | null;
+  /** The printer's own word: IDLE, PREPARE, RUNNING, PAUSE, FINISH or FAILED. */
+  state: string | null;
+  job: string | null;
+  percent: number | null;
+  minutesLeft: number | null;
+  layer: number | null;
+  totalLayers: number | null;
+  temps: PrinterTemp[];
+  /** Null when the printer reports no chamber light. */
+  lightOn: boolean | null;
+  errorCode: string | null;
+  wifiSignal: string | null;
+  ams: PrinterAms[];
+  /** The range the chamber can be set to; null on a printer without a heated chamber. */
+  chamberMinC: number | null;
+  chamberMaxC: number | null;
+  /** Print files RigControl has sent to the printer since it was started. */
+  jobs: PrinterJob[];
+  updatedAt: string | null;
+}
+
+/** One step for printer.runQueue: a control and what it needs. */
+export interface PrinterQueueStep {
+  method: string;
+  args?: unknown;
+}
+
+export interface PrinterQueueResult {
+  steps: { method: string; outcome: "done" | "failed" | "notRun"; message: string | null }[];
+  status: PrinterStatus;
+}
+
 export interface EventMap {
+  "printer.status": PrinterStatus;
+  "printer.upload": { name: string; percent: number; done: boolean };
   "link.status": LinkStatus;
   "updates.status": UpdateStatus;
   "github.status": GitHubStatus;

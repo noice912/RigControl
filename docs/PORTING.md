@@ -30,7 +30,7 @@ shared parts below.
 
 | Kind | Projects | Target |
 |---|---|---|
-| Platform-neutral | `RigControl.Core`, `RigControl.Hosting`, `RigControl.Desktop`, and the tests `RigControl.Core.Tests`, `RigControl.Hosting.Tests`, `RigControl.Desktop.Tests` | `net8.0` |
+| Platform-neutral | `RigControl.Core`, `RigControl.Hosting`, `RigControl.Desktop`, `RigControl.Printer`, and the tests `RigControl.Core.Tests`, `RigControl.Hosting.Tests`, `RigControl.Desktop.Tests`, `RigControl.Printer.Tests` | `net8.0` |
 | Both flavours | `RigControl.Lighting`, `RigControl.Presence` and their tests | `net8.0` and `net8.0-windows10.0.19041.0` |
 | Windows only | `RigControl.App`, `Sensors`, `Nvidia`, `Cooling`, `Capture`, `Drivers`, `Bios`, `Cpu`, `Health`, `Bundled`, everything under `src/Audio`, and their tests | `net8.0-windows` (some `net8.0-windows10.0.19041.0`) |
 

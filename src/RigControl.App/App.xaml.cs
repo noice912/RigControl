@@ -112,6 +112,7 @@ public partial class App : System.Windows.Application
         // Setup, "--update", "--uninstall", or RigControl itself? (Install\InstallEntry.cs; the release is one exe.)
         // Never for the iPhone installer: whatever else its command line carries, it must not install or update RigControl.
         if (!IPhone.IphoneHelper.Wants(e.Args) && !RigControl.Radio.Speech.SpeechHelperHost.Wants(e.Args)
+            && !RigControl.Printer.SliceHelper.Wants(e.Args)
             && Install.InstallEntry.Handle(e.Args, _log.For("install")) is { } installExit)
         {
             Interlocked.Exchange(ref _exitStarted, 1);
@@ -125,6 +126,17 @@ public partial class App : System.Windows.Application
         {
             Interlocked.Exchange(ref _exitStarted, 1);
             RunSpeechHelper(e.Args);
+            return;
+        }
+
+        // "--slice-helper": slices one model for the 3D printer page, without a window and without administrator
+        // rights (RigControl.Printer\SliceHelper.cs). It touches no hardware and no settings, so it comes before the
+        // single-instance check; it refuses to run elevated.
+        if (RigControl.Printer.SliceHelper.Wants(e.Args))
+        {
+            Interlocked.Exchange(ref _exitStarted, 1);
+            var printerLog = _log.For("printer");
+            Shutdown(RigControl.Printer.SliceHelper.Run(e.Args, message => printerLog.Warn(message)));
             return;
         }
 
@@ -276,6 +288,14 @@ public partial class App : System.Windows.Application
             RigControl.Presence.Launcher.StartProgram(exe, $"{RigControl.Radio.Speech.SpeechHelperHost.Switch} {pipe} {(cpu ? "cpu" : "gpu")}");
             return true;
         };
+        // 3D printer page: models are sliced by the Bambu Studio installed on this PC. An elevated RigControl hands
+        // the slice to "RigControl.exe --slice-helper", started here without administrator rights (through Explorer),
+        // and only reads what it leaves: nothing for a slice is created, written or deleted as administrator.
+        RigControl.Printer.PrinterModule.StartWithoutAdmin = (exe, arguments) =>
+        {
+            RigControl.Presence.Launcher.StartProgram(exe, arguments);
+            return true;
+        };
         var modules = new List<IAppModule>
         {
             new SensorsModule(),
@@ -302,6 +322,9 @@ public partial class App : System.Windows.Application
             },
             // Linked phones (Settings > Phone). Connects out to the relay only once a phone is linked or a pairing starts.
             new Link.LinkModule(dispatcher, bus, (title, text) => Dispatcher.BeginInvoke(() => ShowTrayNotice(title, text))),
+            // A Bambu Lab 3D printer on the local network (3D printer page). Nothing is contacted until one is paired
+            // by typing its address and access code; no search, no open port.
+            new RigControl.Printer.PrinterModule(),
         };
         HostModules.Register(modules, host, dispatcher);
 

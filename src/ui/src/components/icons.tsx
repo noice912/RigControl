@@ -71,6 +71,14 @@ export const Icons = {
       <path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2" />
     </svg>
   ),
+  printer: () => (
+    <svg {...common}>
+      <path d="M4 4h16v16H4z" />
+      <path d="M4 8h16" />
+      <path d="M12 8v3l-1.5 2h3L12 11" />
+      <path d="M8 17h8" />
+    </svg>
+  ),
   health: () => (
     <svg {...common}>
       <path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z" />

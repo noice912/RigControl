@@ -94,14 +94,14 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>"--page cooling" on the command line opens that section first (overview, cooling, graphics, capture, lighting, drivers, cpu, games, audio, health, settings).</summary>
+    /// <summary>"--page cooling" on the command line opens that section first (overview, cooling, graphics, capture, lighting, drivers, cpu, games, audio, printer, health, settings).</summary>
     private static string StartPageHash()
     {
         var args = System.Environment.GetCommandLineArgs();
         var i = Array.FindIndex(args, a => string.Equals(a, "--page", StringComparison.OrdinalIgnoreCase));
         if (i < 0 || i + 1 >= args.Length) return string.Empty;
         var page = args[i + 1].ToLowerInvariant();
-        return page is "overview" or "cooling" or "graphics" or "capture" or "lighting" or "drivers" or "cpu" or "games" or "audio" or "health" or "settings" ? "#" + page : string.Empty;
+        return page is "overview" or "cooling" or "graphics" or "capture" or "lighting" or "drivers" or "cpu" or "games" or "audio" or "printer" or "health" or "settings" ? "#" + page : string.Empty;
     }
 
     private bool IsAllowedSource(string? uri)
