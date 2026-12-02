@@ -228,11 +228,20 @@ public sealed class RelayLinkServiceTests : IAsyncLifetime
         _host.NextPicture = ("ok", Convert.ToBase64String("not a picture"u8.ToArray()));
         var notJpeg = await svc.GetPrinterPictureAsync(pc.Id, Ct);
 
+        // A large picture: it comes in several frames and is put together again, byte for byte.
+        var large = new byte[100_000];
+        new Random(5).NextBytes(large);
+        (large[0], large[1], large[^2], large[^1]) = (0xFF, 0xD8, 0xFF, 0xD9);
+        _host.NextPicture = ("ok", Convert.ToBase64String(large));
+        var big = await svc.GetPrinterPictureAsync(pc.Id, Ct);
+
         Assert.Equal(PrinterPicture.None, older);
         Assert.Equal(PrinterPicture.Starting, starting.State);
         Assert.Equal(PrinterPicture.Ok, ok.State);
         Assert.Equal(jpeg, ok.Jpeg);
         Assert.Equal(PrinterPicture.None, notJpeg);
+        Assert.Equal(PrinterPicture.Ok, big.State);
+        Assert.Equal(large, big.Jpeg);
 
         Assert.True((await svc.DoAsync(pc.Id, PcAction.PrinterLight(false), Ct)).Ok);
         Assert.True((await svc.DoAsync(pc.Id, PcAction.PausePrint(), Ct)).Ok);

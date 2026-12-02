@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="RigControl.Mobile.Views.PrinterCameraPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:RigControl.Mobile.ViewModels"
+    x:DataType="vm:PrinterViewModel"
+    Shell.NavBarIsVisible="False"
+    Shell.TabBarIsVisible="False"
+    BackgroundColor="Black">
+
+    <!-- The camera alone. Turn the phone sideways for the largest picture; tap anywhere to go back. -->
+    <Grid BackgroundColor="Black">
+        <Grid.GestureRecognizers>
+            <TapGestureRecognizer Command="{Binding CloseCameraCommand}" />
+        </Grid.GestureRecognizers>
+
+        <Image Source="{Binding CameraImage}" Aspect="AspectFit" HorizontalOptions="Fill" VerticalOptions="Fill" />
+
+        <Label Text="{Binding CameraNote}" TextColor="White" HorizontalOptions="Center" VerticalOptions="Center"
+               IsVisible="{Binding CameraNote, Converter={StaticResource NotEmpty}}" />
+
+        <VerticalStackLayout HorizontalOptions="Start" VerticalOptions="End" Margin="16,0,16,20" Spacing="2">
+            <Label Text="{Binding StateText}" TextColor="White" FontFamily="OpenSansSemibold" FontSize="16" />
+            <Label Text="{Binding Detail}" TextColor="#CCFFFFFF" FontSize="13"
+                   IsVisible="{Binding Detail, Converter={StaticResource NotEmpty}}" />
+        </VerticalStackLayout>
+
+        <Button Text="Close" Style="{StaticResource Secondary}" Command="{Binding CloseCameraCommand}"
+                HorizontalOptions="End" VerticalOptions="Start" Margin="0,16,16,0" />
+    </Grid>
+</ContentPage>

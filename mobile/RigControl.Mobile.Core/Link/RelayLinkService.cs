@@ -740,15 +740,16 @@ public sealed class RelayLinkService : ILinkService, IAsyncDisposable
         return SnapshotReader.Read(o, Now);
     }
 
-    /// <summary>The longest picture (as base64 text) a PC may send; the same figure the PC keeps to.</summary>
-    private const int MaxPictureBase64 = Lib.LinkMessages.MaxPictureBase64;
+    /// <summary>The longest picture (as base64 text) a PC may send, all its parts together; the same figure the PC keeps to.</summary>
+    private const int MaxPictureBase64 = Lib.LinkMessages.MaxPictureBase64 * Lib.LinkMessages.MaxPictureParts;
 
     public async Task<PrinterPicture> GetPrinterPictureAsync(string pcId, CancellationToken cancellationToken = default)
     {
-        JsonObject reply;
+        (string State, string? Jpeg) reply;
         try
         {
-            reply = await RequestAsync(pcId, static (side, ct) => side.RequestPictureAsync(Lib.LinkMessageTypes.WhatPrinterCamera, ct), cancellationToken)
+            // One picture is a handful of requests (a part each); they go out together, before anything else to that PC.
+            reply = await RequestAsync(pcId, static (side, ct) => side.RequestWholePictureAsync(Lib.LinkMessageTypes.WhatPrinterCamera, ct), cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (LinkUnavailableException)
@@ -756,17 +757,15 @@ public sealed class RelayLinkService : ILinkService, IAsyncDisposable
             // Offline, busy, or a PC whose RigControl is older and does not know the request: no picture, that is all.
             return PrinterPicture.None;
         }
-        return ReadPicture(reply);
+        return ReadPicture(reply.State, reply.Jpeg);
     }
 
-    /// <summary>Takes a picture answer apart. Anything that is not a JPEG of a sensible size is "no picture".</summary>
-    internal static PrinterPicture ReadPicture(JsonObject reply)
+    /// <summary>Checks a picture answer. Anything that is not a JPEG of a sensible size is "no picture".</summary>
+    internal static PrinterPicture ReadPicture(string? state, string? text)
     {
-        var state = reply["state"] is JsonValue s && s.TryGetValue(out string? word) ? word : null;
         if (state == PrinterPicture.Starting)
             return new PrinterPicture(PrinterPicture.Starting, null);
-        if (state != PrinterPicture.Ok || reply["jpeg"] is not JsonValue j || !j.TryGetValue(out string? text) || text is null
-            || text.Length is 0 or > MaxPictureBase64)
+        if (state != PrinterPicture.Ok || text is null || text.Length is 0 or > MaxPictureBase64)
             return PrinterPicture.None;
         var bytes = new byte[text.Length / 4 * 3 + 3];
         if (!Convert.TryFromBase64String(text, bytes, out var written) || written < 4)

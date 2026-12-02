@@ -26,15 +26,18 @@ internal interface IVideoDecoding : IAsyncDisposable
 }
 
 /// <summary>
-/// Decodes with the ffmpeg that comes with RigControl: plain H.264 in on its standard input, JPEG pictures out: a
-/// large one a few times a second for this PC's screen on its standard output, a small one once a second for a
-/// linked phone on its error output (which is otherwise silenced). ffmpeg gets no address, no name and no access
-/// code: only the video bytes.
+/// Decodes with the ffmpeg that comes with RigControl: plain H.264 in on its standard input, JPEG pictures out. For
+/// this PC's screen: the camera's own full size, several times a second, on its standard output. For a linked
+/// phone: 1280 wide, twice a second, on its error output (which is otherwise silenced). ffmpeg gets no address, no
+/// name and no access code: only the video bytes.
 /// </summary>
 internal sealed class FfmpegVideoDecoder : IVideoDecoder
 {
-    public const int LargeWidth = 960;
-    public const int SmallWidth = 480;
+    /// <summary>Pictures a second for this PC's screen.</summary>
+    public const int ScreenPerSecond = 8;
+
+    /// <summary>The width of the picture made for a phone; it travels in a few link frames (see LinkMessages.MaxPictureParts).</summary>
+    public const int PhoneWidth = 1280;
     private readonly string _exe;
 
     public FfmpegVideoDecoder(string exe) => _exe = exe;
@@ -44,8 +47,9 @@ internal sealed class FfmpegVideoDecoder : IVideoDecoder
         "-hide_banner", "-loglevel", "quiet", "-nostats", "-nostdin",
         "-fflags", "nobuffer", "-flags", "low_delay", "-probesize", "65536", "-analyzeduration", "0",
         "-f", "h264", "-i", "pipe:0",
-        "-an", "-vf", $"fps=4,scale={LargeWidth}:-2", "-q:v", "5", "-f", "image2pipe", "-c:v", "mjpeg", "pipe:1",
-        "-an", "-vf", $"fps=1,scale={SmallWidth}:-2", "-q:v", "11", "-f", "image2pipe", "-c:v", "mjpeg", "pipe:2",
+        // The screen's picture is not scaled: every pixel the camera has. 2 is close to the best a JPEG gets.
+        "-an", "-vf", $"fps={ScreenPerSecond}", "-q:v", "2", "-f", "image2pipe", "-c:v", "mjpeg", "pipe:1",
+        "-an", "-vf", $"fps=2,scale='min({PhoneWidth},iw)':-2", "-q:v", "5", "-f", "image2pipe", "-c:v", "mjpeg", "pipe:2",
     };
 
     public IVideoDecoding Start(Action<byte[]> large, Action<byte[]> small)

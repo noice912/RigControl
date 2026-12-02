@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { call } from "../bridge";
 import { useAction, useLive, useQuery } from "../hooks";
 import type {
@@ -617,6 +617,31 @@ function rememberedCamera(): boolean {
 function CameraPanel() {
   const [on, setOn] = useState(rememberedCamera);
   const [frame, setFrame] = useState<PrinterCamera | null>(null);
+  /** The picture alone, over the whole window (and the whole screen where the window allows it). */
+  const [full, setFull] = useState(false);
+
+  const fullRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!full) return;
+    // Asked once, right after the click that opened it: the whole screen where the window allows it. Where it does
+    // not, the view still fills the whole window.
+    void fullRef.current?.requestFullscreen?.().catch(() => {});
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFull(false);
+    };
+    // Leaving the screen's own full-screen mode (Esc, or the system's way) closes the large view too.
+    const onChange = () => {
+      if (!document.fullscreenElement) setFull(false);
+    };
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("fullscreenchange", onChange);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("fullscreenchange", onChange);
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    };
+  }, [full]);
 
   useEffect(() => {
     if (!on) {
@@ -636,7 +661,8 @@ function CameraPanel() {
           if (!stopped) setFrame({ available: false, jpeg: null, at: null, problem: e instanceof Error ? e.message : "The camera view is not answering." });
         }
       }
-      if (!stopped) timer = window.setTimeout(() => void tick(), document.hidden ? 1500 : 250);
+      // The camera gives eight pictures a second; asking a little more often than that shows every one of them.
+      if (!stopped) timer = window.setTimeout(() => void tick(), document.hidden ? 1500 : 100);
     };
     void tick();
     return () => {
@@ -661,14 +687,39 @@ function CameraPanel() {
           <h2>Camera</h2>
           <div className="sub">The printer's own camera, straight from the printer. It only runs while it is shown here or on a linked phone.</div>
         </div>
-        <Switch checked={on} label={on ? "On" : "Off"} onChange={toggle} />
+        <div className="row">
+          {on && frame?.jpeg && (
+            <button className="btn small" onClick={() => setFull(true)}>
+              Full screen
+            </button>
+          )}
+          <Switch checked={on} label={on ? "On" : "Off"} onChange={toggle} />
+        </div>
       </div>
       {on && frame?.jpeg && (
         <img
           src={`data:image/jpeg;base64,${frame.jpeg}`}
           alt="Live view from the printer's camera"
-          style={{ display: "block", width: "100%", maxWidth: 960, borderRadius: 8, margin: "0 auto" }}
+          title="Click for full screen"
+          style={{ display: "block", width: "100%", borderRadius: 8, margin: "0 auto", cursor: "zoom-in" }}
+          onClick={() => setFull(true)}
         />
+      )}
+      {on && full && frame?.jpeg && (
+        <div
+          role="dialog"
+          aria-label="The printer's camera, full screen"
+          ref={fullRef}
+          onClick={() => setFull(false)}
+          style={{ position: "fixed", inset: 0, zIndex: 1000, background: "#000", display: "flex", alignItems: "center", justifyContent: "center", cursor: "zoom-out" }}
+        >
+          <img
+            src={`data:image/jpeg;base64,${frame.jpeg}`}
+            alt="Live view from the printer's camera"
+            style={{ maxWidth: "100%", maxHeight: "100%", width: "100%", height: "100%", objectFit: "contain" }}
+          />
+          <span style={{ position: "absolute", right: 16, bottom: 12, color: "rgba(255,255,255,0.6)", fontSize: 13 }}>Click or press Esc to close</span>
+        </div>
       )}
       {on && frame && !frame.jpeg && !frame.problem && frame.available && <div className="sub">Starting the camera…</div>}
       {on && !frame && <div className="sub">Starting the camera…</div>}

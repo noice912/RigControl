@@ -31,20 +31,47 @@ public static class LinkMessages
     public static JsonObject Do(string action, JsonObject? args)
         => new() { ["type"] = LinkMessageTypes.Do, ["action"] = action, ["args"] = args ?? new JsonObject() };
 
-    public static JsonObject GetPicture(string what) => new() { ["type"] = LinkMessageTypes.Get, ["what"] = what };
+    /// <summary>
+    /// Asks for a picture. With <paramref name="parts"/> the phone says it can put a picture together from several
+    /// frames, so the PC may send a larger one; without it the answer is one frame or nothing.
+    /// </summary>
+    public static JsonObject GetPicture(string what, bool parts = false)
+    {
+        var o = new JsonObject { ["type"] = LinkMessageTypes.Get, ["what"] = what };
+        if (parts) o["parts"] = true;
+        return o;
+    }
+
+    /// <summary>Asks for a later part of the picture whose first part came with this <paramref name="id"/>.</summary>
+    public static JsonObject GetPicturePart(string what, long id, int part)
+        => new() { ["type"] = LinkMessageTypes.Get, ["what"] = what, ["id"] = id, ["part"] = part };
 
     /// <summary>
-    /// The longest picture (as base64 text) a PC sends: with the sealing around it, it still fits one relay frame.
-    /// 40 000 characters are 30 000 bytes of JPEG.
+    /// The longest piece of a picture (as base64 text) in one message: with the sealing around it, it still fits one
+    /// relay frame. 40 000 characters are 30 000 bytes of JPEG.
     /// </summary>
     public const int MaxPictureBase64 = 40_000;
 
+    /// <summary>The most parts one picture is sent in: 8 parts are 240 000 bytes of JPEG.</summary>
+    public const int MaxPictureParts = 8;
+
     /// <summary>
-    /// A picture answer: <paramref name="state"/> is "ok" (with the JPEG as base64 in <paramref name="jpeg"/>),
-    /// "starting" (asked for, the first picture is on its way), or "unavailable" (there is nothing to show).
+    /// A picture answer: <paramref name="state"/> is "ok" (with the JPEG, or one part of it, as base64 in
+    /// <paramref name="jpeg"/>), "starting" (asked for, the first picture is on its way), or "unavailable" (there is
+    /// nothing to show). A picture in several parts says so: <paramref name="id"/> names it, <paramref name="part"/>
+    /// counts from 0 and <paramref name="of"/> is how many there are; the parts joined in order are the base64 text.
     /// </summary>
-    public static JsonObject Picture(long re, string what, string state, string? jpeg)
-        => new() { ["type"] = LinkMessageTypes.Picture, ["re"] = re, ["what"] = what, ["state"] = state, ["jpeg"] = jpeg };
+    public static JsonObject Picture(long re, string what, string state, string? jpeg, long? id = null, int? part = null, int? of = null)
+    {
+        var o = new JsonObject { ["type"] = LinkMessageTypes.Picture, ["re"] = re, ["what"] = what, ["state"] = state, ["jpeg"] = jpeg };
+        if (id is not null && part is not null && of is not null)
+        {
+            o["id"] = id;
+            o["part"] = part;
+            o["of"] = of;
+        }
+        return o;
+    }
 
     /// <summary>A snapshot answer: the PC's state in <paramref name="state"/> (copied in), "re" = the request's n.</summary>
     public static JsonObject Snapshot(long re, JsonObject state)

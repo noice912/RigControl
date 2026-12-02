@@ -89,13 +89,43 @@ public sealed class PhoneSide : IAsyncDisposable
     /// The answer has "state" ("ok", "starting", "unavailable") and, for "ok", "jpeg" (base64). Throws like
     /// <see cref="RequestSnapshotAsync"/>; a PC that does not know the request answers "refused".
     /// </summary>
-    public async Task<JsonObject> RequestPictureAsync(string what, CancellationToken ct)
+    public Task<JsonObject> RequestPictureAsync(string what, CancellationToken ct) => PictureReplyAsync(LinkMessages.GetPicture(what), what, ct);
+
+    private async Task<JsonObject> PictureReplyAsync(JsonObject request, string what, CancellationToken ct)
     {
-        var reply = await RequestAsync(LinkMessages.GetPicture(what), ct).ConfigureAwait(false);
+        var reply = await RequestAsync(request, ct).ConfigureAwait(false);
         if (LinkMessages.Str(reply, "type") == LinkMessageTypes.Picture && LinkMessages.Str(reply, "what") == what) return reply;
         var code = LinkMessages.Str(reply, "code");
         throw new LinkException(code is LinkRefusals.Stale or LinkRefusals.Busy ? code : "refused",
             LinkMessages.Str(reply, "error") ?? "The PC did not send a picture.");
+    }
+
+    /// <summary>
+    /// The PC's newest picture of <paramref name="what"/>, whole: says it can join parts, and fetches the parts of a
+    /// larger picture one after another. Gives the state ("ok", "starting", "unavailable") and, for "ok", the whole
+    /// JPEG as base64. A picture whose parts do not arrive as announced is "unavailable". Throws like
+    /// <see cref="RequestPictureAsync"/>. A PC that does not send parts (an older one) simply answers with one frame.
+    /// </summary>
+    public async Task<(string State, string? Jpeg)> RequestWholePictureAsync(string what, CancellationToken ct)
+    {
+        var first = await PictureReplyAsync(LinkMessages.GetPicture(what, parts: true), what, ct).ConfigureAwait(false);
+        var state = LinkMessages.Str(first, "state");
+        if (state != "ok") return (state == "starting" ? "starting" : "unavailable", null);
+        if (LinkMessages.Str(first, "jpeg") is not { Length: > 0 and <= LinkMessages.MaxPictureBase64 } head) return ("unavailable", null);
+        var of = LinkMessages.Long(first, "of") ?? 1;
+        if (of <= 1) return ("ok", head);
+        if (of > LinkMessages.MaxPictureParts || LinkMessages.Long(first, "id") is not { } id) return ("unavailable", null);
+
+        var whole = new System.Text.StringBuilder(head, (int)of * LinkMessages.MaxPictureBase64);
+        for (var part = 1; part < of; part++)
+        {
+            var next = await PictureReplyAsync(LinkMessages.GetPicturePart(what, id, part), what, ct).ConfigureAwait(false);
+            if (LinkMessages.Str(next, "state") != "ok" || LinkMessages.Long(next, "id") != id || LinkMessages.Long(next, "part") != part
+                || LinkMessages.Str(next, "jpeg") is not { Length: > 0 and <= LinkMessages.MaxPictureBase64 } piece)
+                return ("unavailable", null); // the PC has moved on to a newer picture: the next request gets that one
+            whole.Append(piece);
+        }
+        return ("ok", whole.ToString());
     }
 
     /// <summary>Asks the PC to do one of <see cref="LinkActions.Allowed"/>. The PC checks it again and may refuse.</summary>

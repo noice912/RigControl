@@ -77,9 +77,9 @@ choices (nonce layout, counters, `re`, action arguments).
   `{"ok":false,"code":"busy","error":"<fixed sentence>"}`. Phones word `stale` and `busy` themselves.
 - Types (phone -> PC): `get` `{"what":"snapshot"}` or `{"what":"printerCamera"}`, `do` `{"action":"<name>","args":{...}}`;
   (PC -> phone): `snapshot` `{"re":<n of the get>, ...}`, `picture` `{"re":<n>,"what":"printerCamera","state":"ok"|"starting"|
-  "unavailable","jpeg":"<base64>"|null}` (the newest small picture from the camera of the 3D printer paired on the PC:
-  at most 40 000 base64 characters = 30 000 bytes, so it fits one frame; only for `ok`; never the PC's own words for
-  why there is none; a PC that knows no pictures answers `result` `{"ok":false}` like for any unknown `get`), `result` `{"re":<n of the request>,"ok":true|false,"error":"...","code":"..."}` (`code`, when present, is a short
+  "unavailable","jpeg":"<base64>"|null}` (the newest picture from the camera of the 3D printer paired on the PC; only
+  for `ok`; never the PC's own words for why there is none; a PC that knows no pictures answers `result`
+  `{"ok":false}` like for any unknown `get`), `result` `{"re":<n of the request>,"ok":true|false,"error":"...","code":"..."}` (`code`, when present, is a short
   reason such as `unavailable` or `internal`; `error` is a short fixed sentence, never the PC's own error text), `event` `{"kind":"...", ...}`.
 - Allowed actions (D1): `lighting.setEffect`/`lighting.off`/`lighting.on`, `capture.start`, `capture.stop`,
   `capture.saveReplay`, `presence.setCustom`, `presence.phoneMusic` (the phone Music app's song, plain text, while the
@@ -90,6 +90,15 @@ choices (nonce layout, counters, `re`, action arguments).
   (unknown fields refused): `lighting.setEffect` `{"effect":"<effect id>"}` or `{"scene":"<saved scene name>"}`;
   `presence.setCustom` `{"id":"<custom status id>","on":true|false}` (switches a status already made on the PC);
   `printer.setLight` `{"on":true|false}`; the rest take none.
+- Pictures in parts. One message holds at most 40 000 base64 characters (30 000 bytes of JPEG), so it fits a frame.
+  A phone that can join parts asks `get` `{"what":"printerCamera","parts":true}`; the PC may then send a picture of up
+  to 8 parts: the answer is part 0 with `"id":<n of that get>,"part":0,"of":<how many>`, and the phone fetches the rest
+  with `get` `{"what":"printerCamera","id":<id>,"part":<k>}`, each answered `picture` with the same `id`, that `part`
+  and `of`. The parts joined in order are the base64 text. The PC keeps only the newest picture of each phone; a part
+  of any other is `unavailable`, and the phone simply asks for a new picture. Without `"parts":true` the answer is one
+  frame, or `unavailable` when the picture is larger than that (an older phone app with a newer PC). A PC that does
+  not know parts answers in one frame without `of`. The PC answers at most 120 requests per 10 seconds from one
+  phone (the relay passes at most 20 frames a second), which leaves room for about a picture a second.
 - The snapshot's `printer` part (null without a paired printer): `{"name","connection","state","job","stage","percent",
   "minutesLeft","layer","totalLayers","error","light","camera","temps":[{"name","c","target"}]}`. `camera` says a
   picture can be asked for. Asking for pictures is what keeps the printer's camera running on the PC: it stops by

@@ -98,17 +98,18 @@ public class PrinterSnapshotTests
     }
 
     [Theory]
-    [InlineData("""{"state":"ok","jpeg":"/9j/2Q=="}""", "ok")]                 // FF D8 FF D9: the smallest thing that looks like a JPEG
-    [InlineData("""{"state":"starting","jpeg":null}""", "starting")]
-    [InlineData("""{"state":"unavailable","jpeg":null}""", "unavailable")]
-    [InlineData("""{"state":"ok","jpeg":null}""", "unavailable")]
-    [InlineData("""{"state":"ok","jpeg":"not base64 !!"}""", "unavailable")]
-    [InlineData("""{"state":"ok","jpeg":"aGVsbG8gd29ybGQ="}""", "unavailable")]   // base64, but not a JPEG
-    [InlineData("""{"state":"ok","jpeg":5}""", "unavailable")]
-    [InlineData("""{"jpeg":"/9j/2Q=="}""", "unavailable")]
-    public void Only_a_real_JPEG_is_handed_to_the_screen(string reply, string state)
+    [InlineData("ok", "/9j/2Q==", "ok")]                    // FF D8 FF D9: the smallest thing that looks like a JPEG
+    [InlineData("starting", null, "starting")]
+    [InlineData("unavailable", null, "unavailable")]
+    [InlineData("ok", null, "unavailable")]
+    [InlineData("ok", "", "unavailable")]
+    [InlineData("ok", "not base64 !!", "unavailable")]
+    [InlineData("ok", "aGVsbG8gd29ybGQ=", "unavailable")]   // base64, but not a JPEG
+    [InlineData(null, "/9j/2Q==", "unavailable")]
+    [InlineData("something new", "/9j/2Q==", "unavailable")]
+    public void Only_a_real_JPEG_is_handed_to_the_screen(string? said, string? jpeg, string state)
     {
-        var picture = RelayLinkService.ReadPicture((JsonObject)JsonNode.Parse(reply)!);
+        var picture = RelayLinkService.ReadPicture(said, jpeg);
 
         Assert.Equal(state, picture.State);
         Assert.Equal(state == "ok", picture.Jpeg is not null);
@@ -117,9 +118,10 @@ public class PrinterSnapshotTests
     [Fact]
     public void A_picture_longer_than_the_PC_may_send_is_not_shown()
     {
-        var reply = new JsonObject { ["state"] = "ok", ["jpeg"] = "/9j/" + new string('A', 40_000) + "2Q==" };
-
-        Assert.Equal(PrinterPicture.None, RelayLinkService.ReadPicture(reply));
+        // Eight parts of 40 000 characters is the most; this is four characters more.
+        // ("/9j/" begins a JPEG and "/9k=" ends one.)
+        Assert.Equal(PrinterPicture.None, RelayLinkService.ReadPicture("ok", "/9j/" + new string('A', 320_000 - 4) + "/9k="));
+        Assert.Equal(PrinterPicture.Ok, RelayLinkService.ReadPicture("ok", "/9j/" + new string('A', 320_000 - 8) + "/9k=").State);
     }
 
     [Fact]

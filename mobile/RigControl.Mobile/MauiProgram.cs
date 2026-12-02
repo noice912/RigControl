@@ -89,6 +89,10 @@ public static class MauiProgram
         builder.Services.AddTransient<ScanPage>();
         builder.Services.AddTransient<SettingsViewModel>();
         builder.Services.AddTransient<SettingsPage>();
+        // One for the Printer tab and the full-screen camera, so the picture carries over between them.
+        builder.Services.AddSingleton<PrinterViewModel>();
+        builder.Services.AddTransient<PrinterPage>();
+        builder.Services.AddTransient<PrinterCameraPage>();
 
 #if DEBUG
         builder.Logging.SetMinimumLevel(LogLevel.Debug);

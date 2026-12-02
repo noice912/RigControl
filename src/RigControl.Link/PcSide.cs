@@ -27,7 +27,8 @@ public interface IPcLinkHost
     /// <summary>
     /// The newest picture for a "get" of <paramref name="what"/> (<see cref="LinkMessageTypes.WhatPrinterCamera"/>):
     /// its state ("ok", "starting" or "unavailable") and, for "ok", the JPEG as base64, at most
-    /// <see cref="LinkMessages.MaxPictureBase64"/> characters. Null when this PC has no such picture at all.
+    /// <see cref="LinkMessages.MaxPictureBase64"/> times <see cref="LinkMessages.MaxPictureParts"/> characters
+    /// (<see cref="PcSide"/> cuts it into parts). Null when this PC has no such picture at all.
     /// </summary>
     Task<(string State, string? Jpeg)?> PictureAsync(PhoneRecord phone, string what, CancellationToken ct)
         => Task.FromResult<(string, string?)?>(null);
@@ -56,8 +57,12 @@ public sealed class PcSideOptions
     public RelayLinkOptions Relay { get; init; } = new();
     public TimeProvider Time { get; init; } = TimeProvider.System;
 
-    /// <summary>Requests one phone may send per 10 seconds; more are answered "busy".</summary>
-    public int MaxRequestsPer10Seconds { get; init; } = 30;
+    /// <summary>
+    /// Requests one phone may send per 10 seconds; more are answered "busy". A camera picture is several requests
+    /// (one for each part), so this leaves room for a picture a second next to the usual snapshots; the relay itself
+    /// passes at most 20 frames a second.
+    /// </summary>
+    public int MaxRequestsPer10Seconds { get; init; } = 120;
 
     public Action<string>? Log { get; init; }
 }
@@ -77,6 +82,8 @@ public sealed class PcSide : IAsyncDisposable
     private readonly ConcurrentDictionary<string, (string AgreementKey, string Epoch, SecureChannel Channel)> _channels = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, bool> _online = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Queue<long>> _rate = new(StringComparer.Ordinal);
+    // The picture each phone is fetching part by part: only the newest one, replaced when it asks for the next.
+    private readonly ConcurrentDictionary<string, (long Id, string[] Parts)> _pictures = new(StringComparer.Ordinal);
     private readonly LogLimiter _limited;
 
     public PcSide(IRelayTransport transport, Uri relay, DeviceKeys keys, IPcLinkHost host, PcSideOptions? options = null)
@@ -130,6 +137,8 @@ public sealed class PcSide : IAsyncDisposable
         }
         foreach (var id in _online.Keys)
             if (!ids.Contains(id)) _online.TryRemove(id, out _);
+        foreach (var id in _pictures.Keys)
+            if (!ids.Contains(id)) _pictures.TryRemove(id, out _);
         return _link.SendAllowAsync(ids, ct);
     }
 
@@ -276,12 +285,28 @@ public sealed class PcSide : IAsyncDisposable
                 var what = LinkMessages.Str(msg, "what");
                 if (what == LinkMessageTypes.WhatPrinterCamera)
                 {
+                    // A later part of a picture this phone has begun: handed out from what was kept, nothing new is made.
+                    if (LinkMessages.Long(msg, "id") is { } wantedId && LinkMessages.Long(msg, "part") is { } wantedPart)
+                    {
+                        return _pictures.TryGetValue(phone.Id, out var held) && held.Id == wantedId && wantedPart >= 1 && wantedPart < held.Parts.Length
+                            ? LinkMessages.Picture(n, what, "ok", held.Parts[wantedPart], held.Id, (int)wantedPart, held.Parts.Length)
+                            : LinkMessages.Picture(n, what, "unavailable", null);
+                    }
                     if (await _host.PictureAsync(phone, what, cts.Token).ConfigureAwait(false) is not { } picture)
                         return LinkMessages.Result(n, false, "Unknown request.");
-                    // Whatever the host hands over, only a picture that fits a frame and is plain base64 goes out.
-                    var jpeg = picture.State == "ok" && picture.Jpeg is { Length: > 0 and <= LinkMessages.MaxPictureBase64 } text && text.All(IsBase64Char) ? picture.Jpeg : null;
+                    // A phone that says it joins parts may get a larger picture; any other gets one frame or nothing.
+                    var inParts = msg["parts"] is JsonValue flag && flag.TryGetValue(out bool yes) && yes;
+                    var limit = LinkMessages.MaxPictureBase64 * (inParts ? LinkMessages.MaxPictureParts : 1);
+                    // Whatever the host hands over, only a picture that fits and is plain base64 goes out.
+                    var jpeg = picture.State == "ok" && picture.Jpeg is { Length: > 0 } text && text.Length <= limit && text.All(IsBase64Char) ? picture.Jpeg : null;
                     var state = jpeg is not null ? "ok" : picture.State == "starting" ? "starting" : "unavailable";
-                    return LinkMessages.Picture(n, what, state, jpeg);
+                    if (jpeg is null || !inParts) return LinkMessages.Picture(n, what, state, jpeg);
+                    var parts = new string[(jpeg.Length + LinkMessages.MaxPictureBase64 - 1) / LinkMessages.MaxPictureBase64];
+                    for (var i = 0; i < parts.Length; i++)
+                        parts[i] = jpeg.Substring(i * LinkMessages.MaxPictureBase64, Math.Min(LinkMessages.MaxPictureBase64, jpeg.Length - i * LinkMessages.MaxPictureBase64));
+                    // Named after this request's own number, which no other request of this phone has.
+                    _pictures[phone.Id] = (n, parts);
+                    return LinkMessages.Picture(n, what, "ok", parts[0], n, 0, parts.Length);
                 }
                 if (what != LinkMessageTypes.WhatSnapshot) return LinkMessages.Result(n, false, "Unknown request.");
                 return LinkMessages.Snapshot(n, await _host.SnapshotAsync(phone, cts.Token).ConfigureAwait(false));

@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="RigControl.Mobile.Views.PrinterPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:RigControl.Mobile.ViewModels"
+    x:DataType="vm:PrinterViewModel"
+    Title="Printer">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="16,12,16,32" Spacing="14">
+
+            <ActivityIndicator IsRunning="True" IsVisible="{Binding Looking}" HorizontalOptions="Center" />
+
+            <!-- No printer to show: say why and what to do -->
+            <Border Style="{StaticResource Card}" IsVisible="{Binding EmptyText, Converter={StaticResource NotEmpty}}">
+                <Label Text="{Binding EmptyText}" Style="{StaticResource Muted}" />
+            </Border>
+
+            <VerticalStackLayout Spacing="14" IsVisible="{Binding HasPrinter}">
+
+                <!-- Which PC it is reached through -->
+                <HorizontalStackLayout Spacing="10">
+                    <Ellipse WidthRequest="12" HeightRequest="12" VerticalOptions="Center"
+                             Fill="{Binding PcOnline, Converter={StaticResource OnlineBrush}}" />
+                    <Label Text="{Binding ViaText}" Style="{StaticResource Muted}" VerticalOptions="Center" />
+                </HorizontalStackLayout>
+
+                <Label Text="{Binding Message}" IsVisible="{Binding Message, Converter={StaticResource NotEmpty}}"
+                       TextColor="{Binding MessageIsError, Converter={StaticResource ErrorColor}}" />
+
+                <!-- Camera: tap the picture for the whole screen -->
+                <Border Style="{StaticResource Card}" Padding="0" IsVisible="{Binding HasCamera}">
+                    <VerticalStackLayout Spacing="0">
+                        <Image Source="{Binding CameraImage}" Aspect="AspectFit"
+                               IsVisible="{Binding CameraImage, Converter={StaticResource NotEmpty}}">
+                            <Image.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding OpenCameraCommand}" />
+                            </Image.GestureRecognizers>
+                        </Image>
+                        <Label Text="{Binding CameraNote}" Style="{StaticResource Muted}" Margin="14,12,14,0"
+                               IsVisible="{Binding CameraNote, Converter={StaticResource NotEmpty}}" />
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" Padding="14,10,14,10">
+                            <Label Text="Camera" VerticalOptions="Center" FontSize="17" />
+                            <Button Grid.Column="1" Text="Full screen" Style="{StaticResource Secondary}"
+                                    Command="{Binding OpenCameraCommand}" IsEnabled="{Binding PcOnline}" />
+                            <Switch Grid.Column="2" IsToggled="{Binding CameraOn}" VerticalOptions="Center" />
+                        </Grid>
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- What it is doing -->
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="12">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <VerticalStackLayout Spacing="2">
+                                <Label Text="{Binding StateText}" FontSize="22" FontFamily="OpenSansSemibold" />
+                                <Label Text="{Binding PrinterName}" Style="{StaticResource Muted}" />
+                            </VerticalStackLayout>
+                            <Label Grid.Column="1" Text="{Binding ProgressText}" Style="{StaticResource BigValue}" VerticalOptions="Center" />
+                        </Grid>
+                        <ProgressBar Progress="{Binding Progress}" IsVisible="{Binding PrintRunning}" />
+                        <Label Text="{Binding Detail}" IsVisible="{Binding Detail, Converter={StaticResource NotEmpty}}" />
+                        <Label Text="{Binding Temps}" Style="{StaticResource Muted}"
+                               IsVisible="{Binding Temps, Converter={StaticResource NotEmpty}}" />
+                        <Label Text="{Binding Problem}" TextColor="{StaticResource Hot}"
+                               IsVisible="{Binding Problem, Converter={StaticResource NotEmpty}}" />
+
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10" IsVisible="{Binding PrintRunning}">
+                            <Button Text="Pause" Command="{Binding PauseCommand}" IsVisible="{Binding CanPause}"
+                                    IsEnabled="{Binding PcOnline}" />
+                            <Button Text="Resume" Command="{Binding ResumeCommand}" IsVisible="{Binding CanResume}"
+                                    IsEnabled="{Binding PcOnline}" />
+                            <Button Grid.Column="1" Text="Stop" Style="{StaticResource Danger}" Command="{Binding StopCommand}"
+                                    IsEnabled="{Binding PcOnline}" />
+                        </Grid>
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Light -->
+                <Border Style="{StaticResource Card}" IsVisible="{Binding HasLight}">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label Text="Chamber light" VerticalOptions="Center" FontSize="17" />
+                        <Switch Grid.Column="1" IsToggled="{Binding LightOn}" IsEnabled="{Binding PcOnline}" />
+                    </Grid>
+                </Border>
+
+                <Label Style="{StaticResource Muted}"
+                       Text="The printer is reached through your PC, so this works on any Wi-Fi and on mobile data for as long as RigControl is running on that PC." />
+            </VerticalStackLayout>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

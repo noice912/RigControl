@@ -243,6 +243,54 @@ public class EndToEndTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_phone_that_joins_parts_gets_a_larger_picture_in_several_frames()
+    {
+        var (pc, _) = await PairAsync();
+        var side = await ConnectPhone(pc);
+        // 100 001 characters: three parts (40 000 + 40 000 + 20 001).
+        var jpeg = string.Concat(Enumerable.Range(0, 100_001).Select(i => "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"[i % 64]));
+        _host.NextPicture = ("ok", jpeg);
+
+        var whole = await side.RequestWholePictureAsync(LinkMessageTypes.WhatPrinterCamera, Ct);
+        // Asked the old way (one frame or nothing), the same picture is too large and nothing is sent.
+        var oneFrame = await side.RequestPictureAsync(LinkMessageTypes.WhatPrinterCamera, Ct);
+
+        Assert.Equal(("ok", jpeg), whole);
+        Assert.Equal("unavailable", (string)oneFrame["state"]!);
+
+        // The largest picture there is: eight full parts. One character more is not sent at all.
+        _host.NextPicture = ("ok", new string('A', LinkMessages.MaxPictureBase64 * LinkMessages.MaxPictureParts));
+        Assert.Equal(LinkMessages.MaxPictureBase64 * LinkMessages.MaxPictureParts, (await side.RequestWholePictureAsync(LinkMessageTypes.WhatPrinterCamera, Ct)).Jpeg!.Length);
+        _host.NextPicture = ("ok", new string('A', LinkMessages.MaxPictureBase64 * LinkMessages.MaxPictureParts + 4));
+        Assert.Equal(("unavailable", null), await side.RequestWholePictureAsync(LinkMessageTypes.WhatPrinterCamera, Ct));
+        // A small one still comes in one frame, and "starting" is passed on.
+        _host.NextPicture = ("ok", "/9j/2Q==");
+        Assert.Equal(("ok", "/9j/2Q=="), await side.RequestWholePictureAsync(LinkMessageTypes.WhatPrinterCamera, Ct));
+        _host.NextPicture = ("starting", null);
+        Assert.Equal(("starting", null), await side.RequestWholePictureAsync(LinkMessageTypes.WhatPrinterCamera, Ct));
+    }
+
+    [Fact]
+    public async Task A_part_of_a_picture_the_PC_no_longer_holds_is_not_made_up()
+    {
+        var (pc, _) = await PairAsync();
+        var side = await ConnectPhone(pc);
+        _host.NextPicture = ("ok", new string('A', 90_000));
+
+        var first = await side.RequestPictureAsync(LinkMessageTypes.WhatPrinterCamera, Ct);          // the old way: too large
+        var begun = await side.RequestWholePictureAsync(LinkMessageTypes.WhatPrinterCamera, Ct);    // the whole of it
+        Assert.Equal("unavailable", (string)first["state"]!);
+        Assert.Equal(90_000, begun.Jpeg!.Length);
+
+        // Parts of a picture that was never begun, of another number, or past its end: nothing.
+        var send = typeof(PhoneSide).GetMethod("PictureReplyAsync", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        async Task<JsonObject> Part(long id, int part) =>
+            await (Task<JsonObject>)send.Invoke(side, new object[] { LinkMessages.GetPicturePart(LinkMessageTypes.WhatPrinterCamera, id, part), LinkMessageTypes.WhatPrinterCamera, Ct })!;
+        Assert.Equal("unavailable", (string)(await Part(12345, 1))["state"]!);
+        Assert.Equal("unavailable", (string)(await Part(0, 99))["state"]!);
+    }
+
+    [Fact]
     public async Task A_PC_without_pictures_refuses_the_request_like_any_unknown_one()
     {
         var (pc, _) = await PairAsync();

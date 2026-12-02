@@ -79,7 +79,7 @@ small relay (a Cloudflare Worker with Durable Objects, run by RigControl's autho
   progress, time left, temperatures, whether its light is on), and a phone can switch the printer's light, and pause,
   resume or stop the print that is running. It cannot start a print, heat, move or calibrate the printer, and it is
   never told the printer's address or access code. If you switch on the camera on the phone's screen, the PC reads
-  the printer's own camera and sends the phone a small picture every few seconds, sealed like every other message;
+  the printer's own camera and sends the phone a picture about once a second, sealed like every other message;
   the relay cannot see it and nothing is stored. The camera is only read while the picture is on a screen (the PC's
   page or a linked phone) and stops by itself about 15 seconds after the last picture was asked for.
 - **The iPhone's Music app song:** if you switch on "Share my iPhone's Music app song" in the phone app, the phone

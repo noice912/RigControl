@@ -14,6 +14,11 @@
             ContentTemplate="{DataTemplate views:PcsPage}"
             Route="pcs" />
         <ShellContent
+            Title="Printer"
+            Icon="tab_printer.png"
+            ContentTemplate="{DataTemplate views:PrinterPage}"
+            Route="printer" />
+        <ShellContent
             Title="Settings"
             Icon="tab_settings.png"
             ContentTemplate="{DataTemplate views:SettingsPage}"

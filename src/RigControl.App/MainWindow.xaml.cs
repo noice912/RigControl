@@ -67,6 +67,9 @@ public partial class MainWindow : Window
             core.WebResourceRequested += OnWebResourceRequested;
             core.WebMessageReceived += OnWebMessageReceived;
             core.NewWindowRequested += (_, e) => e.Handled = true; // the UI opens links through app.openExternal
+            // A part of the page asked for the whole screen (the 3D printer's camera view): the window follows, and
+            // goes back to what it was when that ends.
+            core.ContainsFullScreenElementChanged += (_, _) => SetFullScreen(core.ContainsFullScreenElement);
             core.NavigationStarting += (_, e) =>
             {
                 if (!IsAllowedSource(e.Uri)) e.Cancel = true;
@@ -91,6 +94,32 @@ public partial class MainWindow : Window
             FallbackText.Text = ex is WebView2RuntimeNotFoundException
                 ? "The Microsoft Edge WebView2 Runtime is missing. Install it from https://developer.microsoft.com/microsoft-edge/webview2/ and start RigControl again."
                 : "Details: " + ex.Message + "\n\nThe log folder is " + _services.Environment.LogDirectory;
+        }
+    }
+
+    private (WindowState State, WindowStyle Style, ResizeMode Resize)? _beforeFullScreen;
+
+    /// <summary>Borderless over the whole screen while the page shows something full screen; back to before afterwards.</summary>
+    private void SetFullScreen(bool on)
+    {
+        if (IsClosed) return;
+        if (on)
+        {
+            if (_beforeFullScreen is not null) return;
+            _beforeFullScreen = (WindowState, WindowStyle, ResizeMode);
+            // Back to normal first: a window that is already maximised keeps its frame (and the taskbar) otherwise.
+            WindowState = WindowState.Normal;
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            WindowState = WindowState.Maximized;
+        }
+        else if (_beforeFullScreen is { } before)
+        {
+            _beforeFullScreen = null;
+            WindowState = WindowState.Normal;
+            WindowStyle = before.Style;
+            ResizeMode = before.Resize;
+            WindowState = before.State == WindowState.Minimized ? WindowState.Normal : before.State;
         }
     }
 
