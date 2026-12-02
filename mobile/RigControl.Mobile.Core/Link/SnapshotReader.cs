@@ -62,8 +62,42 @@ public static class SnapshotReader
                 .Where(c => c.Id is not null)
                 .Select(c => new CustomStatus(c.Id!, c.Label ?? c.Id!, c.On))
                 .ToArray(),
+            Printer = Printer(o["printer"] as JsonObject),
         };
     }
+
+    /// <summary>
+    /// The PC's "printer" part: <c>{"name","connection","state","job","stage","percent","minutesLeft","layer",
+    /// "totalLayers","error","light","camera","temps":[{"name","c","target"}]}</c>, or null without a paired printer.
+    /// </summary>
+    private static PrinterState? Printer(JsonObject? p)
+    {
+        if (p is null)
+            return null;
+        return new PrinterState
+        {
+            Name = Text(p["name"], 48) ?? "3D printer",
+            Connection = Text(p["connection"], 16) is "online" or "connecting" or "offline" or "refused" ? Text(p["connection"], 16)! : "offline",
+            State = Text(p["state"], 20),
+            Job = Text(p["job"], 96),
+            Stage = Text(p["stage"], 64),
+            Percent = Whole(p["percent"], 0, 100),
+            MinutesLeft = Whole(p["minutesLeft"], 0, 100_000),
+            Layer = Whole(p["layer"], 0, 1_000_000),
+            TotalLayers = Whole(p["totalLayers"], 1, 1_000_000),
+            ErrorCode = Text(p["error"], 16),
+            LightOn = Bool(p["light"]),
+            HasCamera = Bool(p["camera"]) ?? false,
+            Temps = Items(p["temps"]).Take(6)
+                .Select(t => (Name: Text(t["name"], 24), Now: Num(t["c"]), Target: Num(t["target"])))
+                .Where(t => t.Name is not null && t.Now is { } now && now is > -100 and < 1000)
+                .Select(t => new PrinterTemp(t.Name!, Math.Round(t.Now!.Value), t.Target is > 0 and < 1000 ? Math.Round(t.Target.Value) : null))
+                .ToArray(),
+        };
+    }
+
+    private static int? Whole(JsonNode? n, int min, int max) =>
+        Num(n) is { } d && d >= min && d <= max ? (int)Math.Round(d) : null;
 
     private static string? NowPlaying(JsonObject? presence)
     {

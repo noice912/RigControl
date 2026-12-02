@@ -65,7 +65,15 @@ public sealed record PrinterStatusDto(
     // The calibration steps this printer has: "bedLevelling", "vibration", "motorNoise", "nozzleOffset", "highTempBed".
     IReadOnlyList<string>? Calibrations = null,
     // What the printer is busy with while it prepares or calibrates ("Levelling the bed"); null otherwise.
-    string? Stage = null);
+    string? Stage = null,
+    // True when the printer offers a live camera view RigControl can show (printer.getCameraFrame).
+    bool Camera = false);
+
+/// <summary>What "printer.getCameraFrame" returns.</summary>
+/// <param name="Available">False when there is no live view to show right now; <paramref name="Problem"/> says why.</param>
+/// <param name="Jpeg">The newest picture as base64 of a JPEG; null until the first one has arrived, and after a problem.</param>
+/// <param name="Problem">Why the view is not running, in words for the user; null while it runs or is starting.</param>
+public sealed record PrinterCameraDto(bool Available, string? Jpeg, DateTimeOffset? At, string? Problem);
 
 /// <summary>The "printer.upload" event while a print file is being sent: how far it is.</summary>
 public sealed record PrinterUploadDto(string Name, int Percent, bool Done);
@@ -213,11 +221,17 @@ public sealed class PrinterModule : IAppModule
 
     /// <param name="runLoop">False in tests, which run sessions themselves with <see cref="RunSessionAsync"/>.</param>
     internal PrinterModule(IPrinterConnector connector, bool runLoop = true, Func<DateTimeOffset>? now = null, IPrinterFiles? files = null,
-        ISlicerRunner? slicer = null, Func<string?>? findSlicer = null, bool? sliceInHelper = null)
+        ISlicerRunner? slicer = null, Func<string?>? findSlicer = null, bool? sliceInHelper = null,
+        IPrinterCamera? camera = null, Func<IVideoDecoder?>? videoDecoder = null)
     {
         _connector = connector;
         _runLoop = runLoop;
         _now = now ?? (() => DateTimeOffset.Now);
+        _feed = new CameraFeed(
+            camera ?? new BambuCamera(),
+            videoDecoder ?? (() => FindFfmpeg?.Invoke() is { } exe && File.Exists(exe) ? new FfmpegVideoDecoder(exe) : null),
+            _now,
+            new FeedLog(this));
         _files = files ?? new BambuFtps();
         _slicer = slicer ?? new ProcessSlicerRunner();
         _findSlicer = findSlicer ?? BambuSlicer.FindExe;
@@ -231,6 +245,47 @@ public sealed class PrinterModule : IAppModule
     /// elevated RigControl does not slice at all.
     /// </summary>
     public static Func<string, string, bool>? StartWithoutAdmin { get; set; }
+
+    /// <summary>
+    /// Where the ffmpeg that comes with RigControl is (the app sets it). The camera view uses it to turn the
+    /// printer's video into pictures; without it there is no camera view.
+    /// </summary>
+    public static Func<string?>? FindFfmpeg { get; set; }
+
+    private readonly CameraFeed _feed;
+
+    /// <summary>The camera view's own lines go to the module's log, which is only known once the module has started.</summary>
+    private sealed class FeedLog(PrinterModule owner) : ILog
+    {
+        public void Info(string message) => owner._log.Info(message);
+        public void Warn(string message, Exception? ex = null) => owner._log.Warn(message, ex);
+        public void Error(string message, Exception? ex = null) => owner._log.Error(message, ex);
+        public ILog For(string source) => owner._log.For(source);
+    }
+
+    private sealed class CameraArgs
+    {
+        public bool? Small { get; set; }
+    }
+
+    /// <summary>
+    /// The newest picture from the printer's camera. Asking starts the camera; it stops by itself a little after
+    /// nobody asks any more. <see cref="PrinterCameraDto.Jpeg"/> is null until the first picture has arrived.
+    /// </summary>
+    private PrinterCameraDto CameraFrame(CameraArgs? args)
+    {
+        string? path;
+        lock (_gate)
+        {
+            if (_connection != "online") return new PrinterCameraDto(false, null, null, "The printer isn't connected right now.");
+            path = _state.ReadOrEmpty().CameraPath;
+        }
+        if (path is null)
+            return new PrinterCameraDto(false, null, null, "The printer offers no live view to this PC. On its screen, live view for LAN mode may be switched off.");
+        var target = FileTarget();
+        var picture = _feed.Latest(target.Address, target.Fingerprint, target.Code, path, args?.Small == true, out var problem);
+        return new PrinterCameraDto(true, picture is null ? null : Convert.ToBase64String(picture.Jpeg), picture?.At, problem);
+    }
 
     private readonly bool _sliceInHelper;
 
@@ -303,6 +358,8 @@ public sealed class PrinterModule : IAppModule
             case "startCalibration":
                 await StartCalibrationAsync(RpcArgs.Require<CalibrateArgs>(args), ct).ConfigureAwait(false);
                 return Describe();
+            case "getCameraFrame":
+                return CameraFrame(args is null ? null : RpcArgs.Require<CameraArgs>(args));
             default:
                 if (!Actions.Contains(method)) throw RpcException.UnknownMethod(Name, method);
                 await ActAsync(method, args, ct).ConfigureAwait(false);
@@ -810,6 +867,8 @@ public sealed class PrinterModule : IAppModule
         }
         wake.TrySetResult();
         if (link is not null) _ = link.DisposeAsync().AsTask();
+        // The camera view belongs to the printer that was paired until now.
+        _ = _feed.StopAsync();
         _status = new ModuleStatus(ModuleState.Ready);
         Publish(force: true);
     }
@@ -1453,7 +1512,8 @@ public sealed class PrinterModule : IAppModule
             Fans: online ? r.Fans : Array.Empty<PrinterFanDto>(),
             Air: online ? r.Air : null,
             Calibrations: online ? r.Calibrations : Array.Empty<string>(),
-            Stage: online ? r.Stage : null);
+            Stage: online ? r.Stage : null,
+            Camera: online && r.CameraPath is not null);
     }
 
     /// <summary>Tells the page, at most once a second while only readings change, and never the same thing twice.</summary>
@@ -1510,6 +1570,7 @@ public sealed class PrinterModule : IAppModule
     public async ValueTask DisposeAsync()
     {
         _stop.Cancel();
+        await _feed.StopAsync().ConfigureAwait(false);
         IPrinterLink? link;
         lock (_gate) link = _link;
         if (link is not null)

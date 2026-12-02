@@ -54,6 +54,11 @@ internal sealed class PcHost : Lib.IPcLinkHost
     public void Accepted(string phoneId, long counter) { }
 
     public void PresenceChanged(string phoneId, bool online) { }
+
+    /// <summary>What the pretend PC answers to a picture request; null = a PC that knows no pictures (an older one).</summary>
+    public (string State, string? Jpeg)? NextPicture;
+
+    public Task<(string State, string? Jpeg)?> PictureAsync(Lib.PhoneRecord phone, string what, CancellationToken ct) => Task.FromResult(NextPicture);
 }
 
 internal sealed class ListProgress : IProgress<string>
@@ -204,6 +209,46 @@ public sealed class RelayLinkServiceTests : IAsyncLifetime
         Assert.False(refused.Ok);
         Assert.Equal("Not recording.", refused.Error);
         await svc.DisconnectAsync(pc.Id);
+    }
+
+    [Fact]
+    public async Task The_printers_picture_and_its_four_actions_go_through_the_real_link()
+    {
+        var svc = NewService();
+        var (pc, _, _) = await Pair(svc);
+        await svc.ConnectAsync(pc.Id, Ct);
+        var jpeg = new byte[] { 0xFF, 0xD8, 1, 2, 3, 0xFF, 0xD9 };
+
+        // A PC that knows no pictures (an older RigControl): no picture, and no error either.
+        var older = await svc.GetPrinterPictureAsync(pc.Id, Ct);
+        _host.NextPicture = ("starting", null);
+        var starting = await svc.GetPrinterPictureAsync(pc.Id, Ct);
+        _host.NextPicture = ("ok", Convert.ToBase64String(jpeg));
+        var ok = await svc.GetPrinterPictureAsync(pc.Id, Ct);
+        _host.NextPicture = ("ok", Convert.ToBase64String("not a picture"u8.ToArray()));
+        var notJpeg = await svc.GetPrinterPictureAsync(pc.Id, Ct);
+
+        Assert.Equal(PrinterPicture.None, older);
+        Assert.Equal(PrinterPicture.Starting, starting.State);
+        Assert.Equal(PrinterPicture.Ok, ok.State);
+        Assert.Equal(jpeg, ok.Jpeg);
+        Assert.Equal(PrinterPicture.None, notJpeg);
+
+        Assert.True((await svc.DoAsync(pc.Id, PcAction.PrinterLight(false), Ct)).Ok);
+        Assert.True((await svc.DoAsync(pc.Id, PcAction.PausePrint(), Ct)).Ok);
+        Assert.True((await svc.DoAsync(pc.Id, PcAction.ResumePrint(), Ct)).Ok);
+        Assert.True((await svc.DoAsync(pc.Id, PcAction.StopPrint(), Ct)).Ok);
+        var ran = _host.Ran.ToArray();
+        Assert.Equal(["printer.setLight", "printer.pause", "printer.resume", "printer.stop"], ran.Select(r => r.Name));
+        Assert.False((bool)ran[0].Args["on"]!);
+        await svc.DisconnectAsync(pc.Id);
+    }
+
+    [Fact]
+    public async Task A_picture_from_a_PC_that_is_not_connected_is_simply_none()
+    {
+        var svc = NewService();
+        Assert.Equal(PrinterPicture.None, await svc.GetPrinterPictureAsync("no-such-pc", Ct));
     }
 
     /// <summary>Puts an entry for this test's PC id in the store, with other keys (or another relay) and its own phone key.</summary>

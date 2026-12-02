@@ -30,6 +30,49 @@
 
             <VerticalStackLayout Spacing="14" IsVisible="{Binding HasData}">
 
+                <!-- 3D printer (only when one is paired on the PC) -->
+                <Label Text="3D printer" Style="{StaticResource Section}" IsVisible="{Binding HasPrinter}" />
+                <Border Style="{StaticResource Card}" IsVisible="{Binding HasPrinter}">
+                    <VerticalStackLayout Spacing="12">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <VerticalStackLayout Spacing="2">
+                                <Label Text="{Binding PrinterStateText}" FontSize="20" FontFamily="OpenSansSemibold" />
+                                <Label Text="{Binding PrinterName}" Style="{StaticResource Muted}" />
+                            </VerticalStackLayout>
+                            <Label Grid.Column="1" Text="{Binding PrinterProgressText}" Style="{StaticResource BigValue}" VerticalOptions="Center" />
+                        </Grid>
+                        <ProgressBar Progress="{Binding PrinterProgress}" IsVisible="{Binding PrinterBusy}" />
+                        <Label Text="{Binding PrinterDetail}" IsVisible="{Binding PrinterDetail, Converter={StaticResource NotEmpty}}" />
+                        <Label Text="{Binding PrinterTemps}" Style="{StaticResource Muted}"
+                               IsVisible="{Binding PrinterTemps, Converter={StaticResource NotEmpty}}" />
+                        <Label Text="{Binding PrinterError}" TextColor="{StaticResource Hot}"
+                               IsVisible="{Binding PrinterError, Converter={StaticResource NotEmpty}}" />
+
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10" IsVisible="{Binding PrinterBusy}">
+                            <Button Text="Pause" Command="{Binding PausePrintCommand}" IsVisible="{Binding PrinterCanPause}"
+                                    IsEnabled="{Binding Online}" />
+                            <Button Text="Resume" Command="{Binding ResumePrintCommand}" IsVisible="{Binding PrinterCanResume}"
+                                    IsEnabled="{Binding Online}" />
+                            <Button Grid.Column="1" Text="Stop" Style="{StaticResource Danger}" Command="{Binding StopPrintCommand}"
+                                    IsEnabled="{Binding Online}" />
+                        </Grid>
+
+                        <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding PrinterHasLight}">
+                            <Label Text="Chamber light" VerticalOptions="Center" FontSize="17" />
+                            <Switch Grid.Column="1" IsToggled="{Binding PrinterLightOn}" IsEnabled="{Binding Online}" />
+                        </Grid>
+
+                        <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding PrinterHasCamera}">
+                            <Label Text="Camera" VerticalOptions="Center" FontSize="17" />
+                            <Switch Grid.Column="1" IsToggled="{Binding CameraOn}" IsEnabled="{Binding Online}" />
+                        </Grid>
+                        <Image Source="{Binding CameraImage}" Aspect="AspectFit"
+                               IsVisible="{Binding CameraImage, Converter={StaticResource NotEmpty}}" />
+                        <Label Text="{Binding CameraNote}" Style="{StaticResource Muted}"
+                               IsVisible="{Binding CameraNote, Converter={StaticResource NotEmpty}}" />
+                    </VerticalStackLayout>
+                </Border>
+
                 <!-- Temperatures -->
                 <Label Text="Temperatures" Style="{StaticResource Section}" />
                 <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">

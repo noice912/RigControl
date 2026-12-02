@@ -36,6 +36,11 @@ internal sealed class TestHost : IPcLinkHost
         return Task.FromResult(NextResult);
     }
 
+    /// <summary>What the pretend PC app answers to a picture request; null = it has no pictures at all.</summary>
+    public (string State, string? Jpeg)? NextPicture;
+
+    public Task<(string State, string? Jpeg)?> PictureAsync(PhoneRecord phone, string what, CancellationToken ct) => Task.FromResult(NextPicture);
+
     /// <summary>Every Accepted call: (counter, saveNow).</summary>
     public readonly ConcurrentQueue<(long Counter, bool SaveNow)> Saves = new();
 
@@ -204,6 +209,50 @@ public class EndToEndTests : IAsyncLifetime
         // The PC reported the counters it numbered its answers with (stored as LastOut).
         Assert.True(_host.SentCounters[phone.Id] > 0);
         await WaitUntil(() => _pc.OnlinePhones.Contains(phone.Id));
+    }
+
+    [Fact]
+    public async Task Phone_gets_the_printer_cameras_picture_and_only_one_that_fits_a_frame()
+    {
+        var (pc, _) = await PairAsync();
+        var side = await ConnectPhone(pc);
+        var jpeg = Convert.ToBase64String(new byte[] { 0xFF, 0xD8, 1, 2, 3, 0xFF, 0xD9 });
+
+        _host.NextPicture = ("ok", jpeg);
+        var ok = await side.RequestPictureAsync(LinkMessageTypes.WhatPrinterCamera, Ct);
+        _host.NextPicture = ("starting", null);
+        var starting = await side.RequestPictureAsync(LinkMessageTypes.WhatPrinterCamera, Ct);
+        // Whatever the app hands over: too large for a frame, or not base64, never goes out.
+        _host.NextPicture = ("ok", new string('A', LinkMessages.MaxPictureBase64 + 4));
+        var tooBig = await side.RequestPictureAsync(LinkMessageTypes.WhatPrinterCamera, Ct);
+        _host.NextPicture = ("ok", "<script>");
+        var notBase64 = await side.RequestPictureAsync(LinkMessageTypes.WhatPrinterCamera, Ct);
+        _host.NextPicture = ("ok", new string('A', LinkMessages.MaxPictureBase64));
+        var largest = await side.RequestPictureAsync(LinkMessageTypes.WhatPrinterCamera, Ct);
+
+        Assert.Equal("picture", (string)ok["type"]!);
+        Assert.Equal("ok", (string)ok["state"]!);
+        Assert.Equal(jpeg, (string)ok["jpeg"]!);
+        Assert.Equal("starting", (string)starting["state"]!);
+        Assert.Null(starting["jpeg"]);
+        Assert.Equal("unavailable", (string)tooBig["state"]!);
+        Assert.Null(tooBig["jpeg"]);
+        Assert.Equal("unavailable", (string)notBase64["state"]!);
+        Assert.Equal("ok", (string)largest["state"]!);   // the largest allowed picture still fits one relay frame
+        Assert.True(_host.Ran.IsEmpty);
+    }
+
+    [Fact]
+    public async Task A_PC_without_pictures_refuses_the_request_like_any_unknown_one()
+    {
+        var (pc, _) = await PairAsync();
+        var side = await ConnectPhone(pc);
+
+        var none = await Assert.ThrowsAsync<LinkException>(() => side.RequestPictureAsync(LinkMessageTypes.WhatPrinterCamera, Ct));
+        var unknown = await Assert.ThrowsAsync<LinkException>(() => side.RequestPictureAsync("desktop", Ct));
+
+        Assert.Equal("refused", none.Code);
+        Assert.Equal("refused", unknown.Code);
     }
 
     [Fact]

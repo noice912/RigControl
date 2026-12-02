@@ -409,6 +409,23 @@ export function createMockBackend() {
     air: null,
     calibrations: [],
     stage: null,
+    camera: false,
+  };
+  /** A drawn stand-in for the camera's picture, with the time on it so the preview can be seen to refresh. */
+  const printerMockPicture = (): string | null => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 480;
+    canvas.height = 270;
+    const g = canvas.getContext("2d");
+    if (!g) return null;
+    g.fillStyle = "#1b222b";
+    g.fillRect(0, 0, 480, 270);
+    g.fillStyle = "#6b5a3a";
+    g.fillRect(40, 150, 400, 90);
+    g.fillStyle = "#e8edf2";
+    g.font = "16px sans-serif";
+    g.fillText("Preview camera  " + new Date().toLocaleTimeString(), 40, 60);
+    return canvas.toDataURL("image/jpeg", 0.7).split(",")[1] ?? null;
   };
   /** Which fans each air mode lets the user set, keeps off, or runs by itself (as a real H2C reports them). */
   const printerFanModes = (mode: "cooling" | "heating" | null, fans: PrinterStatus["fans"]): PrinterStatus["fans"] =>
@@ -1855,10 +1872,14 @@ export function createMockBackend() {
             air: { mode: "cooling", modes: ["cooling", "heating"], filter: false },
             calibrations: ["bedLevelling", "vibration", "motorNoise", "nozzleOffset", "highTempBed"],
             stage: null,
+            camera: true,
           };
           emitLater("printer.status", printerStatus);
           return ok(printerStatus);
         }
+        case "printer.getCameraFrame":
+          if (printerStatus.connection !== "online") return ok({ available: false, jpeg: null, at: null, problem: "The printer isn't connected right now." });
+          return ok({ available: true, jpeg: printerMockPicture(), at: new Date().toISOString(), problem: null });
         case "printer.startCalibration": {
           if (printerStatus.connection !== "online") throw new RpcError("unavailable", "The printer isn't connected right now.");
           if (["RUNNING", "PAUSE", "PREPARE"].includes(printerStatus.state ?? "")) throw new RpcError("unsafe", "A calibration is not started while a print is running.");

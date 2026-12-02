@@ -687,7 +687,52 @@ public sealed class LinkModule : IAppModule, IPcLinkHost
         {
             o["presence"] = null;
         }
+        o["printer"] = PrinterJson(await CallAsync("printer.getStatus", null, ct).ConfigureAwait(false) as JsonObject);
         return o;
+    }
+
+    /// <summary>
+    /// The 3D printer for a phone: what it is doing, never where it is or anything that could reach it. Null when no
+    /// printer is paired on this PC.
+    /// </summary>
+    internal static JsonObject? PrinterJson(JsonObject? s)
+    {
+        if (s is null || BoolNode(s["paired"]) != true) return null;
+        var temps = (s["temps"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().Take(6)
+            .Select(t => (JsonNode)new JsonObject { ["name"] = CutNode(t["name"], 24), ["c"] = NumNode(t["nowC"]), ["target"] = NumNode(t["targetC"]) }).ToArray();
+        return new JsonObject
+        {
+            ["name"] = CutNode(s["name"], 48),
+            ["connection"] = CutNode(s["connection"], 16),
+            ["state"] = CutNode(s["state"], 20),
+            ["job"] = CutNode(s["job"], 96),
+            ["stage"] = CutNode(s["stage"], 64),
+            ["percent"] = NumNode(s["percent"]),
+            ["minutesLeft"] = NumNode(s["minutesLeft"]),
+            ["layer"] = NumNode(s["layer"]),
+            ["totalLayers"] = NumNode(s["totalLayers"]),
+            ["error"] = CutNode(s["errorCode"], 16),
+            ["light"] = BoolNode(s["lightOn"]),
+            ["camera"] = BoolNode(s["camera"]) == true,
+            ["temps"] = new JsonArray(temps),
+        };
+    }
+
+    private static double? NumNode(JsonNode? n)
+        => n is JsonValue v && v.GetValueKind() == JsonValueKind.Number && v.TryGetValue(out double d) ? Num(d) : null;
+
+    /// <summary>
+    /// The newest small picture from the printer's camera for a phone. Asking is what keeps the camera running, so
+    /// it stops by itself a little after the phone stops asking. Only the picture goes out: no address, no reason
+    /// text from the PC.
+    /// </summary>
+    public async Task<(string State, string? Jpeg)?> PictureAsync(PhoneRecord phone, string what, CancellationToken ct)
+    {
+        if (what != LinkMessageTypes.WhatPrinterCamera) return null;
+        if (await CallAsync("printer.getCameraFrame", new JsonObject { ["small"] = true }, ct).ConfigureAwait(false) is not JsonObject frame)
+            return ("unavailable", null);
+        if (BoolNode(frame["available"]) != true || frame["problem"] is JsonValue) return ("unavailable", null);
+        return frame["jpeg"] is JsonValue j && j.GetValueKind() == JsonValueKind.String ? ("ok", j.GetValue<string>()) : ("starting", null);
     }
 
     private static JsonObject? SensorsJson(SensorSnapshotDto? s)
@@ -796,6 +841,15 @@ public sealed class LinkModule : IAppModule, IPcLinkHost
                     "connected Spotify for your Discord status");
             case LinkActions.PresenceSpotifyDisconnect:
                 return (new[] { ("presence.disconnectSpotify", (JsonObject?)null) }, "disconnected Spotify");
+            case LinkActions.PrinterSetLight:
+                var lightOn = action.Args["on"]?.GetValue<bool>() == true;
+                return (new[] { ("printer.setLight", (JsonObject?)new JsonObject { ["on"] = lightOn }) }, lightOn ? "switched the 3D printer's light on" : "switched the 3D printer's light off");
+            case LinkActions.PrinterPause:
+                return (new[] { ("printer.pause", (JsonObject?)null) }, "paused the print");
+            case LinkActions.PrinterResume:
+                return (new[] { ("printer.resume", (JsonObject?)null) }, "resumed the print");
+            case LinkActions.PrinterStop:
+                return (new[] { ("printer.stop", (JsonObject?)null) }, "stopped the print");
             default:
                 throw new InvalidOperationException("Not an allowed action.");
         }

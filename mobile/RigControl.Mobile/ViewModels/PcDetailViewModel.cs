@@ -57,6 +57,27 @@ public sealed partial class PcDetailViewModel : ObservableObject, IQueryAttribut
     [NotifyCanExecuteChangedFor(nameof(ToggleRecordingCommand), nameof(SaveReplayCommand))]
     public partial bool Busy { get; set; }
 
+    // The 3D printer paired on the PC (shown only when the PC has one).
+    [ObservableProperty] public partial bool HasPrinter { get; set; }
+    [ObservableProperty] public partial string PrinterName { get; set; } = "";
+    [ObservableProperty] public partial string PrinterStateText { get; set; } = "";
+    [ObservableProperty] public partial string PrinterDetail { get; set; } = "";
+    [ObservableProperty] public partial string PrinterTemps { get; set; } = "";
+    [ObservableProperty] public partial string? PrinterError { get; set; }
+    [ObservableProperty] public partial double PrinterProgress { get; set; }
+    [ObservableProperty] public partial string PrinterProgressText { get; set; } = "";
+    /// <summary>A print (or calibration) is going on: it can be stopped.</summary>
+    [ObservableProperty] public partial bool PrinterBusy { get; set; }
+    [ObservableProperty] public partial bool PrinterCanPause { get; set; }
+    [ObservableProperty] public partial bool PrinterCanResume { get; set; }
+    [ObservableProperty] public partial bool PrinterHasLight { get; set; }
+    [ObservableProperty] public partial bool PrinterLightOn { get; set; }
+    [ObservableProperty] public partial bool PrinterHasCamera { get; set; }
+    /// <summary>The person switched the camera view on. It is off again whenever this screen is opened.</summary>
+    [ObservableProperty] public partial bool CameraOn { get; set; }
+    [ObservableProperty] public partial ImageSource? CameraImage { get; set; }
+    [ObservableProperty] public partial string? CameraNote { get; set; }
+
     public ObservableCollection<FanItem> Fans { get; } = [];
     public ObservableCollection<LightingEffect> Effects { get; } = [];
 
@@ -76,6 +97,7 @@ public sealed partial class PcDetailViewModel : ObservableObject, IQueryAttribut
     public async Task StartAsync()
     {
         Stop();
+        CameraOn = false; // the camera view is only ever on because somebody switched it on while looking
         var cts = _poll = new CancellationTokenSource();
         var pcId = PcId;
         var connected = false;
@@ -97,6 +119,10 @@ public sealed partial class PcDetailViewModel : ObservableObject, IQueryAttribut
             while (!cts.IsCancellationRequested)
             {
                 await LoadSnapshot(cts.Token);
+                // The printer's camera only runs on the PC while its picture is asked for, so it is asked for here,
+                // with the readings, and only while the person has the camera switched on on this screen.
+                if (CameraOn && PrinterHasCamera && Online)
+                    await LoadPicture(cts.Token);
                 await Task.Delay(PollEvery, cts.Token);
             }
         }
@@ -154,10 +180,69 @@ public sealed partial class PcDetailViewModel : ObservableObject, IQueryAttribut
         }
     }
 
+    private async Task LoadPicture(CancellationToken ct)
+    {
+        try
+        {
+            var picture = await _link.GetPrinterPictureAsync(PcId, ct);
+            if (!CameraOn)
+                return; // switched off while the picture was on its way
+            if (picture is { State: PrinterPicture.Ok, Jpeg: { } jpeg })
+            {
+                CameraImage = ImageSource.FromStream(() => new MemoryStream(jpeg));
+                CameraNote = null;
+            }
+            else if (picture.State == PrinterPicture.Starting)
+            {
+                CameraNote = "Starting the camera…";
+            }
+            else
+            {
+                // The last picture is not left up as if it were live.
+                CameraImage = null;
+                CameraNote = "The PC has no picture from the printer's camera right now.";
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            CameraNote = "The picture could not be fetched.";
+        }
+    }
+
     private void SetOnline(bool online)
     {
         Online = online;
         Status = LastSeen.Describe(online, _lastSeen, DateTimeOffset.UtcNow);
+    }
+
+    private void ApplyPrinter(PrinterState? p)
+    {
+        HasPrinter = p is not null;
+        if (p is null)
+        {
+            PrinterHasCamera = false;
+            CameraOn = false;
+            return;
+        }
+        PrinterName = p.Name;
+        PrinterStateText = PrinterText.State(p);
+        PrinterDetail = PrinterText.Detail(p);
+        PrinterTemps = p.Online ? PrinterText.Temps(p) : "";
+        PrinterError = p.Online && p.ErrorCode is { } code ? $"The printer reports a problem (code {code}). Its own screen says what to do." : null;
+        PrinterBusy = p.IsBusy;
+        PrinterCanPause = p.Online && p.State == "RUNNING";
+        PrinterCanResume = p.IsPaused;
+        PrinterProgress = p.IsBusy ? (p.Percent ?? 0) / 100.0 : 0;
+        PrinterProgressText = p.Online && p.Percent is { } percent && (p.IsBusy || p.State == "FINISH") ? percent.ToString(CultureInfo.CurrentCulture) + " %" : "";
+        PrinterHasLight = p.Online && p.LightOn is not null;
+        PrinterLightOn = p.LightOn == true;
+        PrinterHasCamera = p.Online && p.HasCamera;
+        if (!PrinterHasCamera)
+            CameraOn = false;
     }
 
     private void Apply(PcSnapshot s)
@@ -192,6 +277,7 @@ public sealed partial class PcDetailViewModel : ObservableObject, IQueryAttribut
             }
             LightsOn = s.Lighting.On;
             SelectedEffect = Effects.FirstOrDefault(e => e.Id == s.Lighting.Effect);
+            ApplyPrinter(s.Printer);
         }
         finally
         {
@@ -238,6 +324,35 @@ public sealed partial class PcDetailViewModel : ObservableObject, IQueryAttribut
     {
         if (!_applying && value is not null)
             _ = Do(PcAction.SetEffect(value.Id));
+    }
+
+    partial void OnPrinterLightOnChanged(bool value)
+    {
+        if (!_applying)
+            _ = Do(PcAction.PrinterLight(value));
+    }
+
+    partial void OnCameraOnChanged(bool value)
+    {
+        // Off: the picture goes at once, and because nothing asks any more the camera stops on the PC by itself.
+        CameraImage = null;
+        CameraNote = value ? "Starting the camera…" : null;
+    }
+
+    [RelayCommand]
+    private Task PausePrint() => Do(PcAction.PausePrint(), "The printer is pausing.");
+
+    [RelayCommand]
+    private Task ResumePrint() => Do(PcAction.ResumePrint(), "The printer is carrying on.");
+
+    [RelayCommand]
+    private async Task StopPrint()
+    {
+        var sure = await Shell.Current.DisplayAlertAsync("Stop this print?",
+            "The printer cancels the print. It cannot be picked up again where it stopped.",
+            "Stop the print", "Keep printing");
+        if (sure)
+            await Do(PcAction.StopPrint(), "The printer is stopping the print.");
     }
 
     [RelayCommand]

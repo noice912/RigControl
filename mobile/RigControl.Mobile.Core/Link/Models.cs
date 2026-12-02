@@ -29,6 +29,54 @@ public sealed record PcSnapshot
     public string? NowPlaying { get; init; }
     /// <summary>The custom Discord statuses made on the PC, which the phone may switch on or off.</summary>
     public IReadOnlyList<CustomStatus> CustomStatuses { get; init; } = [];
+    /// <summary>The 3D printer paired on the PC; null when there is none (or the PC's RigControl is older).</summary>
+    public PrinterState? Printer { get; init; }
+}
+
+/// <summary>
+/// The 3D printer paired on the PC, as the PC tells it: what it is doing, never its address or its access code.
+/// The phone reaches it only through the PC, so it works wherever the phone is, as long as the PC is on.
+/// </summary>
+public sealed record PrinterState
+{
+    public string Name { get; init; } = "3D printer";
+    /// <summary>"online", "connecting", "offline" (switched off or out of the PC's reach) or "refused".</summary>
+    public string Connection { get; init; } = "offline";
+    /// <summary>The printer's own word: IDLE, PREPARE, RUNNING, PAUSE, FINISH or FAILED; null until it has said.</summary>
+    public string? State { get; init; }
+    public string? Job { get; init; }
+    /// <summary>What it is busy with while it prepares or calibrates ("Levelling the bed").</summary>
+    public string? Stage { get; init; }
+    public int? Percent { get; init; }
+    public int? MinutesLeft { get; init; }
+    public int? Layer { get; init; }
+    public int? TotalLayers { get; init; }
+    /// <summary>The printer's own problem code ("0500-8051"); its screen says what it means.</summary>
+    public string? ErrorCode { get; init; }
+    /// <summary>Null when the printer reports no chamber light.</summary>
+    public bool? LightOn { get; init; }
+    /// <summary>The printer has a live view the PC can pass on (<see cref="ILinkService.GetPrinterPictureAsync"/>).</summary>
+    public bool HasCamera { get; init; }
+    public IReadOnlyList<PrinterTemp> Temps { get; init; } = [];
+
+    public bool Online => Connection == "online";
+    /// <summary>A print (or a calibration) is going on and can be paused or stopped.</summary>
+    public bool IsBusy => Online && State is "RUNNING" or "PREPARE" or "SLICING" or "PAUSE";
+    public bool IsPaused => Online && State == "PAUSE";
+}
+
+/// <param name="TargetC">Null when that part is not being heated.</param>
+public sealed record PrinterTemp(string Name, double NowC, double? TargetC);
+
+/// <summary>A picture from the printer's camera, or why there is none right now.</summary>
+/// <param name="State">"ok" (with <paramref name="Jpeg"/>), "starting" (the camera was just started) or "unavailable".</param>
+public sealed record PrinterPicture(string State, byte[]? Jpeg)
+{
+    public const string Ok = "ok";
+    public const string Starting = "starting";
+    public const string Unavailable = "unavailable";
+
+    public static readonly PrinterPicture None = new(Unavailable, null);
 }
 
 public sealed record CustomStatus(string Id, string Label, bool On);

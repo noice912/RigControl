@@ -740,6 +740,43 @@ public sealed class RelayLinkService : ILinkService, IAsyncDisposable
         return SnapshotReader.Read(o, Now);
     }
 
+    /// <summary>The longest picture (as base64 text) a PC may send; the same figure the PC keeps to.</summary>
+    private const int MaxPictureBase64 = Lib.LinkMessages.MaxPictureBase64;
+
+    public async Task<PrinterPicture> GetPrinterPictureAsync(string pcId, CancellationToken cancellationToken = default)
+    {
+        JsonObject reply;
+        try
+        {
+            reply = await RequestAsync(pcId, static (side, ct) => side.RequestPictureAsync(Lib.LinkMessageTypes.WhatPrinterCamera, ct), cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (LinkUnavailableException)
+        {
+            // Offline, busy, or a PC whose RigControl is older and does not know the request: no picture, that is all.
+            return PrinterPicture.None;
+        }
+        return ReadPicture(reply);
+    }
+
+    /// <summary>Takes a picture answer apart. Anything that is not a JPEG of a sensible size is "no picture".</summary>
+    internal static PrinterPicture ReadPicture(JsonObject reply)
+    {
+        var state = reply["state"] is JsonValue s && s.TryGetValue(out string? word) ? word : null;
+        if (state == PrinterPicture.Starting)
+            return new PrinterPicture(PrinterPicture.Starting, null);
+        if (state != PrinterPicture.Ok || reply["jpeg"] is not JsonValue j || !j.TryGetValue(out string? text) || text is null
+            || text.Length is 0 or > MaxPictureBase64)
+            return PrinterPicture.None;
+        var bytes = new byte[text.Length / 4 * 3 + 3];
+        if (!Convert.TryFromBase64String(text, bytes, out var written) || written < 4)
+            return PrinterPicture.None;
+        // Every JPEG begins with these two bytes and ends with these two; nothing else is handed to the screen.
+        if (bytes[0] != 0xFF || bytes[1] != 0xD8 || bytes[written - 2] != 0xFF || bytes[written - 1] != 0xD9)
+            return PrinterPicture.None;
+        return new PrinterPicture(PrinterPicture.Ok, bytes.AsSpan(0, written).ToArray());
+    }
+
     public async Task<ActionResult> DoAsync(string pcId, PcAction action, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(action);

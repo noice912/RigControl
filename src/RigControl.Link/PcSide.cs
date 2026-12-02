@@ -24,6 +24,14 @@ public interface IPcLinkHost
     /// <summary>Runs an action that already passed <see cref="LinkActions.Check"/>.</summary>
     Task<LinkActionResult> RunAsync(PhoneRecord phone, LinkAction action, CancellationToken ct);
 
+    /// <summary>
+    /// The newest picture for a "get" of <paramref name="what"/> (<see cref="LinkMessageTypes.WhatPrinterCamera"/>):
+    /// its state ("ok", "starting" or "unavailable") and, for "ok", the JPEG as base64, at most
+    /// <see cref="LinkMessages.MaxPictureBase64"/> characters. Null when this PC has no such picture at all.
+    /// </summary>
+    Task<(string State, string? Jpeg)?> PictureAsync(PhoneRecord phone, string what, CancellationToken ct)
+        => Task.FromResult<(string, string?)?>(null);
+
     /// <summary>A message from the phone was accepted; store <paramref name="counter"/> (replay protection) and the time.</summary>
     void Accepted(string phoneId, long counter);
 
@@ -265,7 +273,17 @@ public sealed class PcSide : IAsyncDisposable
         switch (LinkMessages.Str(msg, "type"))
         {
             case LinkMessageTypes.Get:
-                if (LinkMessages.Str(msg, "what") != LinkMessageTypes.WhatSnapshot) return LinkMessages.Result(n, false, "Unknown request.");
+                var what = LinkMessages.Str(msg, "what");
+                if (what == LinkMessageTypes.WhatPrinterCamera)
+                {
+                    if (await _host.PictureAsync(phone, what, cts.Token).ConfigureAwait(false) is not { } picture)
+                        return LinkMessages.Result(n, false, "Unknown request.");
+                    // Whatever the host hands over, only a picture that fits a frame and is plain base64 goes out.
+                    var jpeg = picture.State == "ok" && picture.Jpeg is { Length: > 0 and <= LinkMessages.MaxPictureBase64 } text && text.All(IsBase64Char) ? picture.Jpeg : null;
+                    var state = jpeg is not null ? "ok" : picture.State == "starting" ? "starting" : "unavailable";
+                    return LinkMessages.Picture(n, what, state, jpeg);
+                }
+                if (what != LinkMessageTypes.WhatSnapshot) return LinkMessages.Result(n, false, "Unknown request.");
                 return LinkMessages.Snapshot(n, await _host.SnapshotAsync(phone, cts.Token).ConfigureAwait(false));
             case LinkMessageTypes.Do:
                 var action = LinkActions.Check(LinkMessages.Str(msg, "action"), msg["args"], out var error);
@@ -280,6 +298,8 @@ public sealed class PcSide : IAsyncDisposable
                 return LinkMessages.Result(n, false, "Unknown message type.");
         }
     }
+
+    private static bool IsBase64Char(char c) => char.IsAsciiLetterOrDigit(c) || c is '+' or '/' or '=';
 
     private bool Allow(string phoneId)
     {

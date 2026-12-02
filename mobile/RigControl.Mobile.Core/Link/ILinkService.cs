@@ -51,6 +51,14 @@ public interface ILinkService
     /// <summary>Asks the PC to do one of the allowed actions ("do"). An offline PC gives a failed result.</summary>
     Task<ActionResult> DoAsync(string pcId, PcAction action, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// The newest small picture from the camera of the 3D printer paired on the PC ("get" {"what":"printerCamera"}).
+    /// Asking is what keeps the camera running on the PC: ask every few seconds while the picture is on screen, and
+    /// stop asking when it is not. Never throws for a PC that cannot be asked: that is <see cref="PrinterPicture.None"/>.
+    /// </summary>
+    Task<PrinterPicture> GetPrinterPictureAsync(string pcId, CancellationToken cancellationToken = default)
+        => Task.FromResult(PrinterPicture.None);
+
     /// <summary>Forgets a PC on this phone (its keys are deleted here).</summary>
     Task ForgetAsync(string pcId);
 

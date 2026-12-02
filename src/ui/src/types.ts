@@ -1024,6 +1024,18 @@ export interface PrinterStatus {
   calibrations: PrinterCalibration[];
   /** What the printer is busy with while it prepares or calibrates ("Levelling the bed"); null otherwise. */
   stage: string | null;
+  /** True when the printer offers a live camera view (printer.getCameraFrame). */
+  camera: boolean;
+}
+
+/** printer.getCameraFrame: the newest picture from the printer's camera. Asking keeps the camera running. */
+export interface PrinterCamera {
+  /** False when there is no live view to show right now; `problem` says why. */
+  available: boolean;
+  /** Base64 of a JPEG; null until the first picture has arrived, and after a problem. */
+  jpeg: string | null;
+  at: string | null;
+  problem: string | null;
 }
 
 export interface PrinterNozzle {

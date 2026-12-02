@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { call } from "../bridge";
 import { useAction, useLive, useQuery } from "../hooks";
 import type {
   PrinterAms,
   PrinterCalibration,
+  PrinterCamera,
   PrinterFan,
   PrinterJob,
   PrinterQueueResult,
@@ -599,6 +600,87 @@ function ChamberRow(props: { status: PrinterStatus; unit: TempUnit; busy: string
   );
 }
 
+const CAMERA_KEY = "rigcontrol.printer.camera";
+
+function rememberedCamera(): boolean {
+  try {
+    return window.localStorage.getItem(CAMERA_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The printer's live camera view. Nothing is read from the camera until it is switched on here, and asking for
+ * pictures is what keeps it running: when this page is closed or hidden, the camera stops by itself.
+ */
+function CameraPanel() {
+  const [on, setOn] = useState(rememberedCamera);
+  const [frame, setFrame] = useState<PrinterCamera | null>(null);
+
+  useEffect(() => {
+    if (!on) {
+      setFrame(null);
+      return;
+    }
+    let stopped = false;
+    let timer: number | undefined;
+    const tick = async () => {
+      // A window nobody can see asks for nothing, so the camera is let go.
+      if (!document.hidden) {
+        try {
+          const next = await call<PrinterCamera>("printer.getCameraFrame", undefined, 8000);
+          // Between two pictures the last one stays up instead of flickering away.
+          if (!stopped) setFrame((last) => (next.jpeg || next.problem || !next.available || !last?.jpeg ? next : { ...next, jpeg: last.jpeg }));
+        } catch (e) {
+          if (!stopped) setFrame({ available: false, jpeg: null, at: null, problem: e instanceof Error ? e.message : "The camera view is not answering." });
+        }
+      }
+      if (!stopped) timer = window.setTimeout(() => void tick(), document.hidden ? 1500 : 250);
+    };
+    void tick();
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, [on]);
+
+  const toggle = (value: boolean) => {
+    setOn(value);
+    try {
+      window.localStorage.setItem(CAMERA_KEY, value ? "1" : "0");
+    } catch {
+      // Not remembered, that is all.
+    }
+  };
+
+  return (
+    <section className="panel" aria-label="Camera">
+      <div className="panel-head">
+        <div>
+          <h2>Camera</h2>
+          <div className="sub">The printer's own camera, straight from the printer. It only runs while it is shown here or on a linked phone.</div>
+        </div>
+        <Switch checked={on} label={on ? "On" : "Off"} onChange={toggle} />
+      </div>
+      {on && frame?.jpeg && (
+        <img
+          src={`data:image/jpeg;base64,${frame.jpeg}`}
+          alt="Live view from the printer's camera"
+          style={{ display: "block", width: "100%", maxWidth: 960, borderRadius: 8, margin: "0 auto" }}
+        />
+      )}
+      {on && frame && !frame.jpeg && !frame.problem && frame.available && <div className="sub">Starting the camera…</div>}
+      {on && !frame && <div className="sub">Starting the camera…</div>}
+      {on && frame?.problem && (
+        <Notice tone="warn" title="The camera view is not running">
+          {frame.problem}
+        </Notice>
+      )}
+    </section>
+  );
+}
+
 /** A nozzle or the bed: a target that can be set while nothing is printing. */
 function HeatRow(props: {
   label: string;
@@ -972,6 +1054,8 @@ export function Printer() {
               also turns off Bambu's own cloud features. Without it the printer refuses and RigControl tells you so.
             </div>
           </section>
+
+          {status.camera && <CameraPanel />}
 
           {(status.nozzles.length > 0 || status.bedMaxC !== null || status.chamberMaxC !== null || status.fans.length > 0 || status.lightOn !== null) && (
             <section className="panel" aria-label="Heating and cooling">

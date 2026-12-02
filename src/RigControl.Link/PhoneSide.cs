@@ -84,6 +84,20 @@ public sealed class PhoneSide : IAsyncDisposable
             LinkMessages.Str(reply, "error") ?? "The PC did not send its state.");
     }
 
+    /// <summary>
+    /// Asks the PC for its newest picture of <paramref name="what"/> (<see cref="LinkMessageTypes.WhatPrinterCamera"/>).
+    /// The answer has "state" ("ok", "starting", "unavailable") and, for "ok", "jpeg" (base64). Throws like
+    /// <see cref="RequestSnapshotAsync"/>; a PC that does not know the request answers "refused".
+    /// </summary>
+    public async Task<JsonObject> RequestPictureAsync(string what, CancellationToken ct)
+    {
+        var reply = await RequestAsync(LinkMessages.GetPicture(what), ct).ConfigureAwait(false);
+        if (LinkMessages.Str(reply, "type") == LinkMessageTypes.Picture && LinkMessages.Str(reply, "what") == what) return reply;
+        var code = LinkMessages.Str(reply, "code");
+        throw new LinkException(code is LinkRefusals.Stale or LinkRefusals.Busy ? code : "refused",
+            LinkMessages.Str(reply, "error") ?? "The PC did not send a picture.");
+    }
+
     /// <summary>Asks the PC to do one of <see cref="LinkActions.Allowed"/>. The PC checks it again and may refuse.</summary>
     public async Task<LinkActionResult> SendActionAsync(string action, JsonObject? args, CancellationToken ct)
     {

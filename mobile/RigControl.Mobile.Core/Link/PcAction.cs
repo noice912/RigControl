@@ -18,11 +18,16 @@ public sealed record PcAction
     public const string PresencePhoneMusic = "presence.phoneMusic";
     public const string PresenceSpotifyConnect = "presence.spotifyConnect";
     public const string PresenceSpotifyDisconnect = "presence.spotifyDisconnect";
+    public const string PrinterSetLight = "printer.setLight";
+    public const string PrinterPause = "printer.pause";
+    public const string PrinterResume = "printer.resume";
+    public const string PrinterStop = "printer.stop";
 
     public static readonly FrozenSet<string> Allowed = new[]
     {
         LightingSetEffect, LightingOn, LightingOff, CaptureStart, CaptureStop, CaptureSaveReplay, PresenceSetCustom,
         PresencePhoneMusic, PresenceSpotifyConnect, PresenceSpotifyDisconnect,
+        PrinterSetLight, PrinterPause, PrinterResume, PrinterStop,
     }.ToFrozenSet(StringComparer.Ordinal);
 
     public string Name { get; }
@@ -86,6 +91,17 @@ public sealed record PcAction
 
     /// <summary>The PC forgets the Spotify sign-in.</summary>
     public static PcAction SpotifyDisconnect() => new(PresenceSpotifyDisconnect, null);
+
+    /// <summary>The chamber light of the 3D printer paired on the PC.</summary>
+    public static PcAction PrinterLight(bool on) => new(PrinterSetLight, null, new System.Text.Json.Nodes.JsonObject { ["on"] = on });
+
+    /// <summary>Pauses the print that is running on the PC's 3D printer.</summary>
+    public static PcAction PausePrint() => new(PrinterPause, null);
+
+    public static PcAction ResumePrint() => new(PrinterResume, null);
+
+    /// <summary>Stops the print for good. Ask the person first: it cannot be picked up again.</summary>
+    public static PcAction StopPrint() => new(PrinterStop, null);
 
     /// <summary>
     /// The arguments as the protocol carries them (docs/protocols/link.md): strings, except presence.setCustom's

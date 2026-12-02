@@ -60,6 +60,15 @@ public sealed class FakeLinkService : ILinkService
         Recording = new RecordingState { IsRecording = false, ReplayBufferOn = true },
         Lighting = new LightingState { On = true, Effect = "wave", Effects = Effects },
         NowPlaying = liquid ? "Listening to Spotify" : null,
+        // The desk PC has a 3D printer in the middle of a print; the other one has none.
+        Printer = liquid
+            ? new PrinterState
+            {
+                Name = "Sample printer", Connection = "online", State = "RUNNING", Job = "Cable clip x4", Percent = 42, MinutesLeft = 95,
+                Layer = 60, TotalLayers = 180, LightOn = true, HasCamera = false,
+                Temps = [new("Nozzle", 220, 220), new("Bed", 55, 55), new("Chamber", 31, null)],
+            }
+            : null,
     };
 
     private Task Wait(CancellationToken ct) => _delay > TimeSpan.Zero ? Task.Delay(_delay, ct) : Task.CompletedTask;
@@ -209,6 +218,30 @@ public sealed class FakeLinkService : ILinkService
                     break;
                 case PcAction.PresenceSpotifyDisconnect:
                     notice = "Spotify disconnected";
+                    break;
+                case PcAction.PrinterSetLight:
+                case PcAction.PrinterPause:
+                case PcAction.PrinterResume:
+                case PcAction.PrinterStop:
+                    if (s.Printer is not { Online: true } printer)
+                        return ActionResult.Fail("That isn't available on the PC right now.");
+                    if (action.Name == PcAction.PrinterSetLight)
+                    {
+                        s = s with { Printer = printer with { LightOn = action.ToJsonArgs()["on"]?.GetValue<bool>() == true } };
+                        break;
+                    }
+                    // The printer's own rules: only a running print pauses, only a paused one resumes.
+                    if (action.Name == PcAction.PrinterPause && printer.State != "RUNNING" || action.Name == PcAction.PrinterResume && printer.State != "PAUSE"
+                        || action.Name == PcAction.PrinterStop && !printer.IsBusy)
+                        return ActionResult.Fail("That isn't available on the PC right now.");
+                    s = s with
+                    {
+                        Printer = printer with
+                        {
+                            State = action.Name == PcAction.PrinterPause ? "PAUSE" : action.Name == PcAction.PrinterResume ? "RUNNING" : "FAILED",
+                            MinutesLeft = action.Name == PcAction.PrinterStop ? null : printer.MinutesLeft,
+                        },
+                    };
                     break;
                 default:
                     return ActionResult.Fail("Not allowed.");

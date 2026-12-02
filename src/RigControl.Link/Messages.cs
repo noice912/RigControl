@@ -15,8 +15,12 @@ public static class LinkMessageTypes
     public const string Snapshot = "snapshot";
     public const string Result = "result";
     public const string Event = "event";
+    public const string Picture = "picture";
 
     public const string WhatSnapshot = "snapshot";
+
+    /// <summary>"get" this for the newest small picture from the 3D printer's camera.</summary>
+    public const string WhatPrinterCamera = "printerCamera";
 }
 
 /// <summary>Builds the plaintext messages ("n" is added when sealing).</summary>
@@ -26,6 +30,21 @@ public static class LinkMessages
 
     public static JsonObject Do(string action, JsonObject? args)
         => new() { ["type"] = LinkMessageTypes.Do, ["action"] = action, ["args"] = args ?? new JsonObject() };
+
+    public static JsonObject GetPicture(string what) => new() { ["type"] = LinkMessageTypes.Get, ["what"] = what };
+
+    /// <summary>
+    /// The longest picture (as base64 text) a PC sends: with the sealing around it, it still fits one relay frame.
+    /// 40 000 characters are 30 000 bytes of JPEG.
+    /// </summary>
+    public const int MaxPictureBase64 = 40_000;
+
+    /// <summary>
+    /// A picture answer: <paramref name="state"/> is "ok" (with the JPEG as base64 in <paramref name="jpeg"/>),
+    /// "starting" (asked for, the first picture is on its way), or "unavailable" (there is nothing to show).
+    /// </summary>
+    public static JsonObject Picture(long re, string what, string state, string? jpeg)
+        => new() { ["type"] = LinkMessageTypes.Picture, ["re"] = re, ["what"] = what, ["state"] = state, ["jpeg"] = jpeg };
 
     /// <summary>A snapshot answer: the PC's state in <paramref name="state"/> (copied in), "re" = the request's n.</summary>
     public static JsonObject Snapshot(long re, JsonObject state)
@@ -115,6 +134,9 @@ public sealed record LinkAction(string Name, JsonObject Args);
 ///   app's own Spotify client id, read-only "currently playing" scopes), so the PC can read what the account is
 ///   playing on any device. The PC keeps it encrypted for its Windows user.</item>
 /// <item><c>presence.spotifyDisconnect</c>: no arguments; the PC forgets the Spotify sign-in.</item>
+/// <item><c>printer.setLight</c>: <c>{"on":true|false}</c>: the 3D printer's chamber light.</item>
+/// <item><c>printer.pause</c>, <c>printer.resume</c>, <c>printer.stop</c>: no arguments; the print that is running on
+///   the 3D printer paired on the PC. A phone cannot start a print, heat anything, move anything or calibrate.</item>
 /// </list>
 /// </summary>
 public static class LinkActions
@@ -129,11 +151,16 @@ public static class LinkActions
     public const string PresencePhoneMusic = "presence.phoneMusic";
     public const string PresenceSpotifyConnect = "presence.spotifyConnect";
     public const string PresenceSpotifyDisconnect = "presence.spotifyDisconnect";
+    public const string PrinterSetLight = "printer.setLight";
+    public const string PrinterPause = "printer.pause";
+    public const string PrinterResume = "printer.resume";
+    public const string PrinterStop = "printer.stop";
 
     public static readonly IReadOnlyList<string> Allowed = new[]
     {
         LightingSetEffect, LightingOff, LightingOn, CaptureStart, CaptureStop, CaptureSaveReplay, PresenceSetCustom,
         PresencePhoneMusic, PresenceSpotifyConnect, PresenceSpotifyDisconnect,
+        PrinterSetLight, PrinterPause, PrinterResume, PrinterStop,
     };
 
     /// <summary>Longest song title, artist or album accepted from a phone.</summary>
@@ -243,6 +270,16 @@ public static class LinkActions
                     return null;
                 }
                 return new LinkAction(action, new JsonObject { ["refreshToken"] = token });
+            }
+            case PrinterSetLight:
+            {
+                if (!OnlyFields(a, out error, "on")) return null;
+                if (a["on"] is not JsonValue light || light.GetValueKind() is not (JsonValueKind.True or JsonValueKind.False))
+                {
+                    error = "Say whether to switch the light on or off.";
+                    return null;
+                }
+                return new LinkAction(action, new JsonObject { ["on"] = light.GetValue<bool>() });
             }
             default:
                 if (!OnlyFields(a, out error)) return null;

@@ -32,10 +32,16 @@ public class LinkModuleTests : IDisposable
         public bool LongText { get; set; }
         public string? FailWith { get; set; }
 
+        /// <summary>What the pretend 3D printer part answers to getStatus and getCameraFrame (null = nothing paired).</summary>
+        public string? PrinterStatus { get; set; }
+        public string? CameraFrame { get; set; }
+
         public Task<object?> InvokeAsync(string method, JsonElement? args, CancellationToken ct)
         {
             Calls.Add((method, args?.GetRawText()));
             if (FailWith is { } why) throw RpcException.Unavailable(why);
+            if (Name == "printer" && method == "getStatus" && PrinterStatus is { } status) return Task.FromResult<object?>(JsonNode.Parse(status));
+            if (Name == "printer" && method == "getCameraFrame" && CameraFrame is { } frame) return Task.FromResult<object?>(JsonNode.Parse(frame));
             if (Name == "presence" && method == "getStatus")
             {
                 var o = JsonNode.Parse("""
@@ -59,7 +65,7 @@ public class LinkModuleTests : IDisposable
         LinkSettings? seed = null, string relayUrl = "wss://relay.invalid")
     {
         var dispatcher = new RpcDispatcher(NullLog.Instance);
-        var fakes = new[] { "lighting", "capture", "presence", "cooling" }.ToDictionary(n => n, n => new FakeModule(n));
+        var fakes = new[] { "lighting", "capture", "presence", "cooling", "printer" }.ToDictionary(n => n, n => new FakeModule(n));
         foreach (var f in fakes.Values) dispatcher.Register(f);
         var notices = new List<string>();
         var bus = new EventBus();
@@ -86,6 +92,10 @@ public class LinkModuleTests : IDisposable
     [InlineData("capture.start", null, "capture", "startRecording", null)]
     [InlineData("capture.stop", null, "capture", "stopRecording", null)]
     [InlineData("capture.saveReplay", null, "capture", "saveReplay", null)]
+    [InlineData("printer.setLight", """{"on":true}""", "printer", "setLight", """{"on":true}""")]
+    [InlineData("printer.pause", null, "printer", "pause", null)]
+    [InlineData("printer.resume", null, "printer", "resume", null)]
+    [InlineData("printer.stop", null, "printer", "stop", null)]
     public async Task Allowed_actions_run_through_the_dispatcher_and_show_a_notice(string action, string? args, string module, string method, string? rpcArgs)
     {
         var (m, fakes, notices, _) = Make();
@@ -168,6 +178,7 @@ public class LinkModuleTests : IDisposable
             ["presence.setCustom"] = """{"id":"a","on":true}""",
             ["presence.phoneMusic"] = "{}",
             ["presence.spotifyConnect"] = """{"refreshToken":"abcdefghijklmnopqrstuvwxyz"}""",
+            ["printer.setLight"] = """{"on":true}""",
         };
         foreach (var name in LinkActions.Allowed)
         {
@@ -200,11 +211,91 @@ public class LinkModuleTests : IDisposable
     {
         var (m, _, _, _) = Make();
         var snap = await m.SnapshotAsync(Phone, default);
-        Assert.Equal(new[] { "pc", "time", "sensors", "recording", "lighting", "presence" }, snap.Select(p => p.Key));
+        Assert.Equal(new[] { "pc", "time", "sensors", "recording", "lighting", "presence", "printer" }, snap.Select(p => p.Key));
         var custom = snap["presence"]!["custom"]!.AsArray();
         Assert.Equal(2, custom.Count);
         Assert.Equal("Coding", (string)custom[0]!["label"]!);
+        Assert.Null(snap["printer"]);   // no printer is paired on this PC
         Assert.True(Encoding(snap).Length < LinkProtocol.MaxFrameBytes);
+    }
+
+    /// <summary>What the 3D printer part says while a print runs, with far more in it than a phone gets.</summary>
+    private static string PrinterStatusJson(string text = "Bracket") => $$"""
+        {"paired":true,"name":"Bambu Lab H2C","address":"192.168.1.100","connection":"online","message":null,"firmware":"01.03.00.00",
+         "state":"RUNNING","job":"{{text}}","stage":"{{text}}","percent":42,"minutesLeft":95,"layer":60,"totalLayers":180,
+         "temps":[{"name":"Right nozzle","nowC":219.6,"targetC":220},{"name":"Bed","nowC":55,"targetC":null},{"name":"{{text}}","nowC":"hot","targetC":1}],
+         "lightOn":true,"errorCode":null,"wifiSignal":"-50dBm","camera":true,
+         "ams":[{"unit":1,"name":"AMS"}],"jobs":[{"name":"secret-project.gcode.3mf"}],"nozzles":[{"id":0,"name":"Right nozzle","maxC":350}]}
+        """;
+
+    [Fact]
+    public async Task The_snapshot_tells_a_phone_what_the_printer_is_doing_and_nothing_that_could_reach_it()
+    {
+        var (m, fakes, _, _) = Make();
+        fakes["printer"].PrinterStatus = PrinterStatusJson();
+
+        var snap = await m.SnapshotAsync(Phone, default);
+
+        var p = snap["printer"]!.AsObject();
+        Assert.Equal(
+            new[] { "name", "connection", "state", "job", "stage", "percent", "minutesLeft", "layer", "totalLayers", "error", "light", "camera", "temps" },
+            p.Select(x => x.Key));
+        Assert.Equal("Bambu Lab H2C", (string)p["name"]!);
+        Assert.Equal("RUNNING", (string)p["state"]!);
+        Assert.Equal(42, (double)p["percent"]!);
+        Assert.Equal(95, (double)p["minutesLeft"]!);
+        Assert.True((bool)p["light"]!);
+        Assert.True((bool)p["camera"]!);
+        Assert.Equal("Right nozzle", (string)p["temps"]![0]!["name"]!);
+        Assert.Equal(219.6, (double)p["temps"]![0]!["c"]!);
+        Assert.Equal(220, (double)p["temps"]![0]!["target"]!);
+        Assert.Null(p["temps"]![1]!["target"]);
+        Assert.Null(p["temps"]![2]!["c"]);            // not a number: left out
+        // Not the printer's address, its files or its filament: a phone has no use for them.
+        var text = Encoding(snap);
+        Assert.DoesNotContain("192.168", text);
+        Assert.DoesNotContain("secret-project", text);
+        Assert.DoesNotContain("firmware", text);
+        Assert.DoesNotContain("wifi", text, StringComparison.OrdinalIgnoreCase);
+        // Only asked what it is doing: nothing was sent to the printer for a snapshot.
+        Assert.Equal("getStatus", Assert.Single(fakes["printer"].Calls).Method);
+    }
+
+    [Fact]
+    public async Task Printer_texts_are_cut_and_the_snapshot_still_fits_one_frame()
+    {
+        var (m, fakes, _, _) = Make();
+        fakes["printer"].PrinterStatus = PrinterStatusJson(new string('x', 5000));
+        fakes["presence"].LongText = true;
+
+        var snap = await m.SnapshotAsync(Phone, default);
+
+        var p = snap["printer"]!;
+        Assert.Equal(96, ((string)p["job"]!).Length);
+        Assert.Equal(64, ((string)p["stage"]!).Length);
+        Assert.Equal(24, ((string)p["temps"]![2]!["name"]!).Length);
+        Assert.True(Encoding(snap).Length < 8192);
+    }
+
+    [Theory]
+    [InlineData("""{"available":true,"jpeg":"/9j/AAAA","at":"2026-12-01T12:00:00Z","problem":null}""", "ok", "/9j/AAAA")]
+    [InlineData("""{"available":true,"jpeg":null,"at":null,"problem":null}""", "starting", null)]
+    [InlineData("""{"available":true,"jpeg":null,"at":null,"problem":"The printer's camera refused the access code."}""", "unavailable", null)]
+    [InlineData("""{"available":false,"jpeg":null,"at":null,"problem":"The printer isn't connected right now."}""", "unavailable", null)]
+    [InlineData(null, "unavailable", null)]
+    public async Task The_cameras_small_picture_is_passed_on_and_never_the_PCs_own_words(string? frame, string state, string? jpeg)
+    {
+        var (m, fakes, notices, _) = Make();
+        fakes["printer"].CameraFrame = frame;
+
+        var picture = await m.PictureAsync(Phone, LinkMessageTypes.WhatPrinterCamera, default);
+
+        Assert.Equal((state, jpeg), picture);
+        var call = Assert.Single(fakes["printer"].Calls);
+        Assert.Equal("getCameraFrame", call.Method);
+        Assert.Equal("""{"small":true}""", call.Args);   // the small picture, made for a phone
+        Assert.Empty(notices);                             // looking is not announced in the tray every few seconds
+        Assert.Null(await m.PictureAsync(Phone, "desktop", default));
     }
 
     private static string Encoding(JsonObject o) => o.ToJsonString();

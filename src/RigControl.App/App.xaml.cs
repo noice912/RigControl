@@ -296,6 +296,13 @@ public partial class App : System.Windows.Application
             RigControl.Presence.Launcher.StartProgram(exe, arguments);
             return true;
         };
+        // The printer's camera view is decoded by the same bundled converter the recorder uses.
+        RigControl.Printer.PrinterModule.FindFfmpeg = () =>
+        {
+            if (_ffmpegExe is not null && File.Exists(_ffmpegExe)) return _ffmpegExe;
+            var dir = AudioHost.ExtractFfmpegDirectory();
+            return _ffmpegExe = dir is null ? null : Path.Combine(dir, "ffmpeg.exe");
+        };
         var modules = new List<IAppModule>
         {
             new SensorsModule(),

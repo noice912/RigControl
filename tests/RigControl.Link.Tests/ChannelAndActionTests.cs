@@ -201,6 +201,10 @@ public class LinkActionTests
     [InlineData("lighting.setEffect", "{\"effect\":\"wave\"}")]
     [InlineData("lighting.setEffect", "{\"scene\":\"Movie night\"}")]
     [InlineData("presence.setCustom", "{\"id\":\"abc_1\",\"on\":true}")]
+    [InlineData("printer.setLight", "{\"on\":false}")]
+    [InlineData("printer.pause", null)]
+    [InlineData("printer.resume", "{}")]
+    [InlineData("printer.stop", null)]
     public void Allowed_actions_pass(string action, string? args)
     {
         var a = LinkActions.Check(action, args is null ? null : JsonNode.Parse(args), out var error);
@@ -212,7 +216,10 @@ public class LinkActionTests
     [Fact]
     public void The_list_is_exactly_D1()
         => Assert.Equal(new[] { "lighting.setEffect", "lighting.off", "lighting.on", "capture.start", "capture.stop", "capture.saveReplay", "presence.setCustom",
-                                "presence.phoneMusic", "presence.spotifyConnect", "presence.spotifyDisconnect" },
+                                "presence.phoneMusic", "presence.spotifyConnect", "presence.spotifyDisconnect",
+                                // Added 2026-12-01 at the owner's word ("integrate Bambu Handy into the iOS app"): the
+                                // 3D printer's light and the running print. Nothing that starts, heats, moves or calibrates.
+                                "printer.setLight", "printer.pause", "printer.resume", "printer.stop" },
             LinkActions.Allowed);
 
     [Theory]
@@ -221,6 +228,18 @@ public class LinkActionTests
     [InlineData("bios.apply", null)]
     [InlineData("app.quit", null)]
     [InlineData("lighting.setColor", "{\"color\":\"#ff0000\"}")]
+    // A phone may watch the 3D printer and stop it, never start, heat, move or calibrate it.
+    [InlineData("printer.home", null)]
+    [InlineData("printer.startJob", "{\"name\":\"x.gcode.3mf\"}")]
+    [InlineData("printer.startCalibration", "{\"steps\":[\"vibration\"]}")]
+    [InlineData("printer.setNozzleTarget", "{\"tempC\":250}")]
+    [InlineData("printer.setBedTarget", "{\"tempC\":60}")]
+    [InlineData("printer.setChamberTarget", "{\"tempC\":60}")]
+    [InlineData("printer.setFan", "{\"fan\":1,\"percent\":100}")]
+    [InlineData("printer.startDrying", "{\"unit\":1,\"tempC\":55,\"hours\":8}")]
+    [InlineData("printer.forget", null)]
+    [InlineData("printer.pair", "{\"address\":\"192.168.1.100\",\"accessCode\":\"x\"}")]
+    [InlineData("printer.getCameraFrame", null)]
     [InlineData("capture.openFolder", null)]
     [InlineData("presence.setCustomStatuses", "{\"items\":[]}")]
     [InlineData("LIGHTING.OFF", null)]
@@ -245,6 +264,11 @@ public class LinkActionTests
     [InlineData("presence.setCustom", "{\"id\":\"a b\",\"on\":true}")]
     [InlineData("presence.setCustom", "{\"id\":\"abc\",\"on\":true,\"name\":\"x\"}")]
     [InlineData("capture.stop", "[1]")]
+    [InlineData("printer.setLight", "{}")]
+    [InlineData("printer.setLight", "{\"on\":\"yes\"}")]
+    [InlineData("printer.setLight", "{\"on\":true,\"node\":\"work_light\"}")]
+    [InlineData("printer.stop", "{\"force\":true}")]
+    [InlineData("printer.pause", "{\"duringPrint\":true}")]
     public void Bad_arguments_are_refused(string action, string args)
     {
         Assert.Null(LinkActions.Check(action, JsonNode.Parse(args), out var error));

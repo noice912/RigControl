@@ -75,6 +75,13 @@ small relay (a Cloudflare Worker with Durable Objects, run by RigControl's autho
   the iPhone's Music app (`presence.phoneMusic`), use a Spotify sign-in (`presence.spotifyConnect`) and forget it
   (`presence.spotifyDisconnect`). Nothing else: fan curves, overclocking, BIOS, drivers and installing are not
   reachable from a phone. Every action shows a notice on the PC.
+- **A 3D printer paired on this PC:** the snapshot then also says what the printer is doing (its name, state, job,
+  progress, time left, temperatures, whether its light is on), and a phone can switch the printer's light, and pause,
+  resume or stop the print that is running. It cannot start a print, heat, move or calibrate the printer, and it is
+  never told the printer's address or access code. If you switch on the camera on the phone's screen, the PC reads
+  the printer's own camera and sends the phone a small picture every few seconds, sealed like every other message;
+  the relay cannot see it and nothing is stored. The camera is only read while the picture is on a screen (the PC's
+  page or a linked phone) and stops by itself about 15 seconds after the last picture was asked for.
 - **The iPhone's Music app song:** if you switch on "Share my iPhone's Music app song" in the phone app, the phone
   sends the song's title, artist, album and times as plain text inside the sealed link, only while RigControl Mobile
   is open. The PC shows it on your Discord card like a song it plays itself.

@@ -76,7 +76,9 @@ internal sealed record PrinterReadings(
     bool FansByCommand,
     PrinterAirDto? Air,
     IReadOnlyList<string> Calibrations,
-    string? Stage);
+    string? Stage,
+    // The path of the printer's live view on its camera port ("/streaming/live/1"); null when it offers none.
+    string? CameraPath = null);
 
 /// <summary>
 /// Keeps the printer's latest report. Bambu printers send one full report on request and, on some models, only
@@ -356,7 +358,24 @@ internal sealed class BambuState
             FansByCommand: fansByCommand,
             Air: air,
             Calibrations: calibrations,
-            Stage: running && Int(p["stg_cur"]) is { } stage && Stages.TryGetValue(stage, out var doing) ? doing : null);
+            Stage: running && Int(p["stg_cur"]) is { } stage && Stages.TryGetValue(stage, out var doing) ? doing : null,
+            CameraPath: CameraPath(Str((p["ipcam"] as JsonObject)?["rtsp_url"])));
+    }
+
+    /// <summary>
+    /// The printer says where its live view is ("rtsps://&lt;its address&gt;:322/streaming/live/1", or "disable"). Only
+    /// the path is taken from that, and only a plain one: the address RigControl connects to is always the paired
+    /// one, never one a report names.
+    /// </summary>
+    internal static string? CameraPath(string? url)
+    {
+        if (url is null || !url.StartsWith("rtsps://", StringComparison.Ordinal) || url.Length > 200) return null;
+        var slash = url.IndexOf('/', "rtsps://".Length);
+        if (slash < 0) return null;
+        var path = url[slash..];
+        return path.Length is > 1 and <= 64 && path.All(c => char.IsAsciiLetterOrDigit(c) || c is '/' or '_' or '-') && !path.Contains("//", StringComparison.Ordinal)
+            ? path.TrimEnd('/')
+            : null;
     }
 
     /// <summary>What the printer says the nozzle with this number stands ("tm"), when it says so; else what every Bambu nozzle stands.</summary>
@@ -548,7 +567,7 @@ internal sealed class BambuState
     {
         "gcode_state", "subtask_name", "mc_percent", "mc_remaining_time", "layer_num", "total_layer_num", "print_error", "wifi_signal",
         "nozzle_temper", "nozzle_target_temper", "bed_temper", "bed_target_temper", "chamber_temper", "lights_report", "ams", "device", "fun",
-        "stg_cur", "fan_gear", "cooling_fan_speed", "big_fan1_speed", "big_fan2_speed",
+        "stg_cur", "fan_gear", "cooling_fan_speed", "big_fan1_speed", "big_fan2_speed", "ipcam",
     };
 
     /// <summary>Far more than a real printer's state (about 12 kB); a device that makes it grow past this is started afresh.</summary>
