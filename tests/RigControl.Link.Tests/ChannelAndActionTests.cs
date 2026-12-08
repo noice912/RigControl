@@ -202,6 +202,18 @@ public class LinkActionTests
     [InlineData("lighting.setEffect", "{\"scene\":\"Movie night\"}")]
     [InlineData("presence.setCustom", "{\"id\":\"abc_1\",\"on\":true}")]
     [InlineData("printer.setLight", "{\"on\":false}")]
+    [InlineData("printer.setNozzleTarget", "{\"nozzle\":1,\"tempC\":220}")]
+    [InlineData("printer.setNozzleTarget", "{\"tempC\":0}")]
+    [InlineData("printer.setBedTarget", "{\"tempC\":60}")]
+    [InlineData("printer.setChamberTarget", "{\"tempC\":45.5}")]
+    [InlineData("printer.setFan", "{\"fan\":3,\"percent\":50}")]
+    [InlineData("printer.setFan", "{\"fan\":1,\"percent\":100,\"duringPrint\":true}")]
+    [InlineData("printer.setAirMode", "{\"mode\":\"heating\"}")]
+    [InlineData("printer.setAirFilter", "{\"on\":true,\"duringPrint\":false}")]
+    [InlineData("printer.startDrying", "{\"unit\":2,\"tempC\":55,\"hours\":8}")]
+    [InlineData("printer.stopDrying", "{\"unit\":2}")]
+    [InlineData("printer.home", null)]
+    [InlineData("printer.startCalibration", "{\"steps\":[\"bedLevelling\",\"vibration\"]}")]
     [InlineData("printer.pause", null)]
     [InlineData("printer.resume", "{}")]
     [InlineData("printer.stop", null)]
@@ -218,8 +230,13 @@ public class LinkActionTests
         => Assert.Equal(new[] { "lighting.setEffect", "lighting.off", "lighting.on", "capture.start", "capture.stop", "capture.saveReplay", "presence.setCustom",
                                 "presence.phoneMusic", "presence.spotifyConnect", "presence.spotifyDisconnect",
                                 // Added 2026-12-01 at the owner's word ("integrate Bambu Handy into the iOS app"): the
-                                // 3D printer's light and the running print. Nothing that starts, heats, moves or calibrates.
-                                "printer.setLight", "printer.pause", "printer.resume", "printer.stop" },
+                                // 3D printer's light and the running print.
+                                "printer.setLight", "printer.pause", "printer.resume", "printer.stop",
+                                // Added 2026-12-02 at the owner's word ("add all the other printer stuff to the mobile
+                                // app"): the printer's other controls. Not pairing, forgetting or print files.
+                                "printer.setNozzleTarget", "printer.setBedTarget", "printer.setChamberTarget", "printer.setFan",
+                                "printer.setAirMode", "printer.setAirFilter", "printer.startDrying", "printer.stopDrying",
+                                "printer.home", "printer.startCalibration" },
             LinkActions.Allowed);
 
     [Theory]
@@ -228,15 +245,12 @@ public class LinkActionTests
     [InlineData("bios.apply", null)]
     [InlineData("app.quit", null)]
     [InlineData("lighting.setColor", "{\"color\":\"#ff0000\"}")]
-    // A phone may watch the 3D printer and stop it, never start, heat, move or calibrate it.
-    [InlineData("printer.home", null)]
+    // A phone may use the 3D printer's controls, but never pair or forget it, or send and start print files.
     [InlineData("printer.startJob", "{\"name\":\"x.gcode.3mf\"}")]
-    [InlineData("printer.startCalibration", "{\"steps\":[\"vibration\"]}")]
-    [InlineData("printer.setNozzleTarget", "{\"tempC\":250}")]
-    [InlineData("printer.setBedTarget", "{\"tempC\":60}")]
-    [InlineData("printer.setChamberTarget", "{\"tempC\":60}")]
-    [InlineData("printer.setFan", "{\"fan\":1,\"percent\":100}")]
-    [InlineData("printer.startDrying", "{\"unit\":1,\"tempC\":55,\"hours\":8}")]
+    [InlineData("printer.sendJob", "{\"path\":\"C:\\\\x.gcode.3mf\"}")]
+    [InlineData("printer.sliceModel", "{\"path\":\"C:\\\\x.stl\",\"unit\":1,\"slot\":1}")]
+    [InlineData("printer.removeJob", "{\"name\":\"x.gcode.3mf\"}")]
+    [InlineData("printer.runQueue", "{\"steps\":[]}")]
     [InlineData("printer.forget", null)]
     [InlineData("printer.pair", "{\"address\":\"192.168.1.100\",\"accessCode\":\"x\"}")]
     [InlineData("printer.getCameraFrame", null)]
@@ -269,6 +283,33 @@ public class LinkActionTests
     [InlineData("printer.setLight", "{\"on\":true,\"node\":\"work_light\"}")]
     [InlineData("printer.stop", "{\"force\":true}")]
     [InlineData("printer.pause", "{\"duringPrint\":true}")]
+    [InlineData("printer.setNozzleTarget", "{}")]
+    [InlineData("printer.setNozzleTarget", "{\"tempC\":\"220\"}")]
+    [InlineData("printer.setNozzleTarget", "{\"tempC\":401}")]
+    [InlineData("printer.setNozzleTarget", "{\"tempC\":-1}")]
+    [InlineData("printer.setNozzleTarget", "{\"nozzle\":1.5,\"tempC\":200}")]
+    [InlineData("printer.setNozzleTarget", "{\"nozzle\":9,\"tempC\":200}")]
+    [InlineData("printer.setNozzleTarget", "{\"tempC\":200,\"gcode\":\"M104 S999\"}")]
+    [InlineData("printer.setBedTarget", "{\"tempC\":201}")]
+    [InlineData("printer.setChamberTarget", "{\"tempC\":null}")]
+    [InlineData("printer.setFan", "{\"fan\":0,\"percent\":50}")]
+    [InlineData("printer.setFan", "{\"fan\":1,\"percent\":101}")]
+    [InlineData("printer.setFan", "{\"fan\":1,\"percent\":50,\"duringPrint\":\"yes\"}")]
+    [InlineData("printer.setAirMode", "{\"mode\":\"exhaust\"}")]
+    [InlineData("printer.setAirMode", "{\"mode\":2}")]
+    [InlineData("printer.setAirFilter", "{}")]
+    [InlineData("printer.startDrying", "{\"unit\":2,\"tempC\":55}")]
+    [InlineData("printer.startDrying", "{\"unit\":2,\"tempC\":55,\"hours\":25}")]
+    [InlineData("printer.startDrying", "{\"unit\":0,\"tempC\":55,\"hours\":8}")]
+    [InlineData("printer.startDrying", "{\"unit\":2,\"tempC\":55,\"hours\":8,\"filament\":\"PLA\"}")]
+    [InlineData("printer.stopDrying", "{}")]
+    [InlineData("printer.home", "{\"axis\":\"z\"}")]
+    [InlineData("printer.startCalibration", "{}")]
+    [InlineData("printer.startCalibration", "{\"steps\":[]}")]
+    [InlineData("printer.startCalibration", "{\"steps\":[\"lidar\"]}")]
+    [InlineData("printer.startCalibration", "{\"steps\":[\"vibration\",\"vibration\"]}")]
+    [InlineData("printer.startCalibration", "{\"steps\":\"vibration\"}")]
+    [InlineData("printer.startCalibration", "{\"steps\":[\"vibration\"],\"option\":255}")]
     public void Bad_arguments_are_refused(string action, string args)
     {
         Assert.Null(LinkActions.Check(action, JsonNode.Parse(args), out var error));

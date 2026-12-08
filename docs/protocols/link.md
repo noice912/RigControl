@@ -85,11 +85,22 @@ choices (nonce layout, counters, `re`, action arguments).
   `capture.saveReplay`, `presence.setCustom`, `presence.phoneMusic` (the phone Music app's song, plain text, while the
   phone app is open), `presence.spotifyConnect` (a read-only Spotify sign-in for the PC to read "currently playing";
   kept encrypted on the PC), `presence.spotifyDisconnect`, and since 2026-12 (owner's request) for the 3D printer
-  paired on the PC: `printer.setLight`, `printer.pause`, `printer.resume`, `printer.stop`. A phone cannot start a
-  print, heat, move or calibrate the printer, or learn its address. Everything else is refused on the PC. Arguments
-  (unknown fields refused): `lighting.setEffect` `{"effect":"<effect id>"}` or `{"scene":"<saved scene name>"}`;
-  `presence.setCustom` `{"id":"<custom status id>","on":true|false}` (switches a status already made on the PC);
-  `printer.setLight` `{"on":true|false}`; the rest take none.
+  paired on the PC: `printer.setLight`, `printer.pause`, `printer.resume`, `printer.stop`, and since 2026-12-02 (owner's
+  request) its other controls: `printer.setNozzleTarget`, `printer.setBedTarget`, `printer.setChamberTarget`,
+  `printer.setFan`, `printer.setAirMode`, `printer.setAirFilter`, `printer.startDrying`, `printer.stopDrying`,
+  `printer.home`, `printer.startCalibration`. The link only checks the shape of each; the PC's printer part applies
+  every limit of its own (idle or not, what each part stands, what the printer has), exactly as for its own page. A
+  phone cannot pair or forget a printer, send, slice, start or remove print files, run a list of steps, or learn the
+  printer's address. Everything else is refused on the PC. Arguments (unknown fields refused): `lighting.setEffect`
+  `{"effect":"<effect id>"}` or `{"scene":"<saved scene name>"}`; `presence.setCustom`
+  `{"id":"<custom status id>","on":true|false}` (switches a status already made on the PC); `printer.setLight`
+  `{"on":true|false}`; `printer.setNozzleTarget` `{"nozzle":0-3 (optional),"tempC":0-400}`; `printer.setBedTarget` and
+  `printer.setChamberTarget` `{"tempC":0-200}`; `printer.setFan` `{"fan":1-15,"percent":0-100,"duringPrint":true (optional)}`;
+  `printer.setAirMode` `{"mode":"cooling"|"heating","duringPrint"}`; `printer.setAirFilter` `{"on","duringPrint"}`;
+  `printer.startDrying` `{"unit":1-8,"tempC":0-100,"hours":1-24}`; `printer.stopDrying` `{"unit"}`;
+  `printer.startCalibration` `{"steps":[1 to 5 different ones of "bedLevelling","vibration","motorNoise","nozzleOffset",
+  "highTempBed"]}`; the rest take none. `duringPrint` says the person agreed on the phone to change a fan or the air
+  while a print runs.
 - Pictures in parts. One message holds at most 40 000 base64 characters (30 000 bytes of JPEG), so it fits a frame.
   A phone that can join parts asks `get` `{"what":"printerCamera","parts":true}`; the PC may then send a picture of up
   to 8 parts: the answer is part 0 with `"id":<n of that get>,"part":0,"of":<how many>`, and the phone fetches the rest
@@ -100,7 +111,11 @@ choices (nonce layout, counters, `re`, action arguments).
   not know parts answers in one frame without `of`. The PC answers at most 120 requests per 10 seconds from one
   phone (the relay passes at most 20 frames a second), which leaves room for about a picture a second.
 - The snapshot's `printer` part (null without a paired printer): `{"name","connection","state","job","stage","percent",
-  "minutesLeft","layer","totalLayers","error","light","camera","temps":[{"name","c","target"}]}`. `camera` says a
+  "minutesLeft","layer","totalLayers","error","light","camera","temps":[{"name","c","target"}],"nozzles":[{"id","name",
+  "maxC"}],"bedMaxC","chamberMinC","chamberMaxC","fans":[{"id","name","percent","mode"}],"air":{"mode","modes","filter"},
+  "calibrations":[...],"ams":[{"unit","name","humidity","tempC","dryMinutesLeft","dryTargetC","canDry","dryMinC",
+  "dryMaxC","feeds","slots":[{"slot","material","color","remain"}]}]}` (what can be set comes with the PC's own
+  limits, so the phone shows the same controls). `camera` says a
   picture can be asked for. Asking for pictures is what keeps the printer's camera running on the PC: it stops by
   itself about 15 s after the last `get`. The phone asks only while the person has the camera switched on on the
   screen that shows it.

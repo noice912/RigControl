@@ -715,6 +715,42 @@ public sealed class LinkModule : IAppModule, IPcLinkHost
             ["light"] = BoolNode(s["lightOn"]),
             ["camera"] = BoolNode(s["camera"]) == true,
             ["temps"] = new JsonArray(temps),
+            // What can be set, so the phone shows the same controls with the same limits as the PC's page.
+            ["nozzles"] = new JsonArray((s["nozzles"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().Take(4)
+                .Select(n => (JsonNode)new JsonObject { ["id"] = NumNode(n["id"]), ["name"] = CutNode(n["name"], 24), ["maxC"] = NumNode(n["maxC"]) }).ToArray()),
+            ["bedMaxC"] = NumNode(s["bedMaxC"]),
+            ["chamberMinC"] = NumNode(s["chamberMinC"]),
+            ["chamberMaxC"] = NumNode(s["chamberMaxC"]),
+            ["fans"] = new JsonArray((s["fans"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().Take(8)
+                .Select(f => (JsonNode)new JsonObject { ["id"] = NumNode(f["id"]), ["name"] = CutNode(f["name"], 32), ["percent"] = NumNode(f["percent"]), ["mode"] = CutNode(f["mode"], 8) }).ToArray()),
+            ["air"] = s["air"] is JsonObject air
+                ? new JsonObject
+                {
+                    ["mode"] = CutNode(air["mode"], 12),
+                    ["modes"] = new JsonArray((air["modes"] as JsonArray ?? new JsonArray()).Take(4).Select(m => (JsonNode?)CutNode(m, 12)).Where(m => m is not null).ToArray()),
+                    ["filter"] = BoolNode(air["filter"]),
+                }
+                : null,
+            ["calibrations"] = new JsonArray((s["calibrations"] as JsonArray ?? new JsonArray()).Take(8).Select(c => (JsonNode?)CutNode(c, 16)).Where(c => c is not null).ToArray()),
+            ["ams"] = new JsonArray((s["ams"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().Take(8)
+                .Select(a => (JsonNode)new JsonObject
+                {
+                    ["unit"] = NumNode(a["unit"]),
+                    ["name"] = CutNode(a["name"], 32),
+                    ["humidity"] = NumNode(a["humidityPercent"]),
+                    ["tempC"] = NumNode(a["tempC"]),
+                    ["dryMinutesLeft"] = NumNode(a["dryMinutesLeft"]),
+                    ["dryTargetC"] = NumNode(a["dryTargetC"]),
+                    ["canDry"] = BoolNode(a["canDry"]) == true,
+                    ["dryMinC"] = NumNode(a["dryMinC"]),
+                    ["dryMaxC"] = NumNode(a["dryMaxC"]),
+                    ["feeds"] = CutNode(a["feeds"], 8),
+                    ["slots"] = new JsonArray((a["slots"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().Take(8)
+                        .Select(x => (JsonNode)new JsonObject
+                        {
+                            ["slot"] = NumNode(x["slot"]), ["material"] = CutNode(x["material"], 32), ["color"] = CutNode(x["color"], 8), ["remain"] = NumNode(x["remainPercent"]),
+                        }).ToArray()),
+                }).ToArray()),
         };
     }
 
@@ -850,6 +886,31 @@ public sealed class LinkModule : IAppModule, IPcLinkHost
                 return (new[] { ("printer.resume", (JsonObject?)null) }, "resumed the print");
             case LinkActions.PrinterStop:
                 return (new[] { ("printer.stop", (JsonObject?)null) }, "stopped the print");
+            // The rest of the printer's controls go to the printer part as they are: it applies every limit itself.
+            case LinkActions.PrinterSetNozzle:
+            case LinkActions.PrinterSetBed:
+            case LinkActions.PrinterSetChamber:
+            case LinkActions.PrinterSetFan:
+            case LinkActions.PrinterSetAirMode:
+            case LinkActions.PrinterSetAirFilter:
+            case LinkActions.PrinterStartDrying:
+            case LinkActions.PrinterStopDrying:
+            case LinkActions.PrinterHome:
+            case LinkActions.PrinterCalibrate:
+                var what = action.Name switch
+                {
+                    LinkActions.PrinterSetNozzle => "changed a nozzle temperature on the 3D printer",
+                    LinkActions.PrinterSetBed => "changed the 3D printer's bed temperature",
+                    LinkActions.PrinterSetChamber => "changed the 3D printer's chamber temperature",
+                    LinkActions.PrinterSetFan => "changed a fan on the 3D printer",
+                    LinkActions.PrinterSetAirMode => "changed the 3D printer's air mode",
+                    LinkActions.PrinterSetAirFilter => "switched the 3D printer's air filter",
+                    LinkActions.PrinterStartDrying => "started drying filament",
+                    LinkActions.PrinterStopDrying => "stopped drying filament",
+                    LinkActions.PrinterHome => "homed the 3D printer",
+                    _ => "started a calibration on the 3D printer",
+                };
+                return (new[] { (action.Name, action.Args.Count == 0 ? null : (JsonObject?)action.Args.DeepClone().AsObject()) }, what);
             default:
                 throw new InvalidOperationException("Not an allowed action.");
         }

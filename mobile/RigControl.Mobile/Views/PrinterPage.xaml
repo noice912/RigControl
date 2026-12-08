@@ -85,8 +85,117 @@
                     </Grid>
                 </Border>
 
+                <!-- Temperatures: each nozzle, the bed, the chamber -->
+                <Label Text="Temperatures" Style="{StaticResource Section}" IsVisible="{Binding HasHeat}" />
+                <Border Style="{StaticResource Card}" IsVisible="{Binding HasHeat}">
+                    <VerticalStackLayout Spacing="14" BindableLayout.ItemsSource="{Binding Heat}">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="vm:HeatItem">
+                                <VerticalStackLayout Spacing="6">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <Label Text="{Binding Label}" FontSize="17" />
+                                        <Label Grid.Column="1" Text="{Binding Status}" FontFamily="OpenSansSemibold" />
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                                        <Entry Text="{Binding Target}" Keyboard="Numeric" Placeholder="{Binding Range}"
+                                               IsEnabled="{Binding Enabled}" />
+                                        <Button Grid.Column="1" Text="Set" Command="{Binding SetCommand}" IsEnabled="{Binding Enabled}" />
+                                        <Button Grid.Column="2" Text="Off" Style="{StaticResource Secondary}" Command="{Binding OffCommand}"
+                                                IsEnabled="{Binding Enabled}" />
+                                    </Grid>
+                                    <Label Text="{Binding Range}" Style="{StaticResource Muted}" />
+                                </VerticalStackLayout>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+                </Border>
+                <Label Style="{StaticResource Muted}" IsVisible="{Binding HasHeat}"
+                       Text="Nozzles and the bed can be set while nothing is printing; a print sets them itself. 0 or Off switches the heating off." />
+
+                <!-- Air mode and fans -->
+                <Label Text="Air and fans" Style="{StaticResource Section}" IsVisible="{Binding HasFans}" />
+                <Border Style="{StaticResource Card}" IsVisible="{Binding HasAir}">
+                    <VerticalStackLayout Spacing="10">
+                        <Label Text="{Binding AirText}" />
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                            <Button Text="Cooling" Command="{Binding AirCoolingCommand}" IsEnabled="{Binding CanCool}" />
+                            <Button Grid.Column="1" Text="Heating" Command="{Binding AirHeatingCommand}" IsEnabled="{Binding CanHeatAir}" />
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasAirFilter}">
+                            <Label Text="Air filter" VerticalOptions="Center" FontSize="17" />
+                            <Switch Grid.Column="1" IsToggled="{Binding AirFilterOn}" IsEnabled="{Binding PcOnline}" />
+                        </Grid>
+                    </VerticalStackLayout>
+                </Border>
+                <Border Style="{StaticResource Card}" IsVisible="{Binding HasFans}">
+                    <VerticalStackLayout Spacing="14" BindableLayout.ItemsSource="{Binding Fans}">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PrinterFanItem">
+                                <VerticalStackLayout Spacing="4">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <Label Text="{Binding Name}" FontSize="17" />
+                                        <Label Grid.Column="1" Text="{Binding Status}" FontFamily="OpenSansSemibold" />
+                                    </Grid>
+                                    <Slider Minimum="0" Maximum="100" Value="{Binding Percent}" IsVisible="{Binding CanSet}"
+                                            DragStartedCommand="{Binding DragStartedCommand}"
+                                            DragCompletedCommand="{Binding DragCompletedCommand}" />
+                                </VerticalStackLayout>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Filament units and drying -->
+                <Label Text="Filament" Style="{StaticResource Section}" IsVisible="{Binding HasAms}" />
+                <Border Style="{StaticResource Card}" IsVisible="{Binding HasAms}">
+                    <VerticalStackLayout Spacing="16" BindableLayout.ItemsSource="{Binding Ams}">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="vm:AmsItem">
+                                <VerticalStackLayout Spacing="6">
+                                    <Label Text="{Binding Title}" FontSize="17" />
+                                    <Label Text="{Binding Status}" Style="{StaticResource Muted}"
+                                           IsVisible="{Binding Status, Converter={StaticResource NotEmpty}}" />
+                                    <Label Text="{Binding Slots}" />
+                                    <Button Text="Stop drying" Style="{StaticResource Secondary}" Command="{Binding StopDryingCommand}"
+                                            IsVisible="{Binding Drying}" />
+                                    <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="10" IsVisible="{Binding CanStart}">
+                                        <Entry Text="{Binding Temp}" Keyboard="Numeric" Placeholder="°C" />
+                                        <Entry Grid.Column="1" Text="{Binding Hours}" Keyboard="Numeric" Placeholder="hours" />
+                                        <Button Grid.Column="2" Text="Dry" Command="{Binding DryCommand}" />
+                                    </Grid>
+                                    <Label Text="{Binding Range}" Style="{StaticResource Muted}" IsVisible="{Binding CanStart}" />
+                                </VerticalStackLayout>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Homing and calibration -->
+                <Label Text="Homing and calibration" Style="{StaticResource Section}" />
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="12">
+                        <Button Text="Home all axes" Style="{StaticResource Secondary}" Command="{Binding HomeCommand}" IsEnabled="{Binding Idle}" />
+                        <VerticalStackLayout Spacing="10" BindableLayout.ItemsSource="{Binding Calibrations}" IsVisible="{Binding HasCalibration}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:CalibrationItem">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <Label Text="{Binding Label}" VerticalOptions="Center" />
+                                        <Switch Grid.Column="1" IsToggled="{Binding Chosen}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10" IsVisible="{Binding HasCalibration}">
+                            <Button Text="Start chosen" Command="{Binding CalibrateChosenCommand}" IsEnabled="{Binding Idle}" />
+                            <Button Grid.Column="1" Text="Full calibration" Command="{Binding CalibrateFullCommand}" IsEnabled="{Binding Idle}" />
+                        </Grid>
+                        <Label Style="{StaticResource Muted}"
+                               Text="Only while nothing is printing, with an empty build plate. The printer moves and heats up by itself, and a calibration can take a good while." />
+                    </VerticalStackLayout>
+                </Border>
+
                 <Label Style="{StaticResource Muted}"
-                       Text="The printer is reached through your PC, so this works on any Wi-Fi and on mobile data for as long as RigControl is running on that PC." />
+                       Text="The printer is reached through your PC, so this works on any Wi-Fi and on mobile data for as long as RigControl is running on that PC. Print files are sent and started on the PC." />
             </VerticalStackLayout>
         </VerticalStackLayout>
     </ScrollView>

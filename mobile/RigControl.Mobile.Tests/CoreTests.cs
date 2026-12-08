@@ -107,7 +107,7 @@ public class PcActionTests
     {
         // The phone's list is exactly the PC's (RigControl.Link LinkActions).
         Assert.Equal(global::RigControl.Link.LinkActions.Allowed.Order(StringComparer.Ordinal), PcAction.Allowed.Order(StringComparer.Ordinal));
-        Assert.Equal(14, PcAction.Allowed.Count); // the ten of D1, and since 2026-12 the 3D printer's light, pause, resume and stop
+        Assert.Equal(24, PcAction.Allowed.Count); // the ten of D1, and since 2026-12 the 3D printer's controls (not pairing or print files)
         Assert.Equal("lighting.setEffect", PcAction.SetEffect("wave").Name);
         Assert.Equal("wave", PcAction.SetEffect("wave").Args["effect"]);
         Assert.Throws<ArgumentException>(() => PcAction.SetEffect(" "));

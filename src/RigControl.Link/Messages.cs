@@ -163,7 +163,14 @@ public sealed record LinkAction(string Name, JsonObject Args);
 /// <item><c>presence.spotifyDisconnect</c>: no arguments; the PC forgets the Spotify sign-in.</item>
 /// <item><c>printer.setLight</c>: <c>{"on":true|false}</c>: the 3D printer's chamber light.</item>
 /// <item><c>printer.pause</c>, <c>printer.resume</c>, <c>printer.stop</c>: no arguments; the print that is running on
-///   the 3D printer paired on the PC. A phone cannot start a print, heat anything, move anything or calibrate.</item>
+///   the 3D printer paired on the PC.</item>
+/// <item>Since 2026-12-02 (owner's request) the printer's other controls too: <c>printer.setNozzleTarget</c>
+///   <c>{"nozzle"?,"tempC"}</c>, <c>printer.setBedTarget</c> and <c>printer.setChamberTarget</c> <c>{"tempC"}</c>,
+///   <c>printer.setFan</c> <c>{"fan","percent","duringPrint"?}</c>, <c>printer.setAirMode</c>
+///   <c>{"mode":"cooling"|"heating","duringPrint"?}</c>, <c>printer.setAirFilter</c> <c>{"on","duringPrint"?}</c>,
+///   <c>printer.startDrying</c> <c>{"unit","tempC","hours"}</c>, <c>printer.stopDrying</c> <c>{"unit"}</c>,
+///   <c>printer.home</c>, <c>printer.startCalibration</c> <c>{"steps":[...]}</c>. The PC's printer part applies all its
+///   own limits to each. A phone still cannot pair or forget a printer, or send and start print files.</item>
 /// </list>
 /// </summary>
 public static class LinkActions
@@ -182,13 +189,28 @@ public static class LinkActions
     public const string PrinterPause = "printer.pause";
     public const string PrinterResume = "printer.resume";
     public const string PrinterStop = "printer.stop";
+    public const string PrinterSetNozzle = "printer.setNozzleTarget";
+    public const string PrinterSetBed = "printer.setBedTarget";
+    public const string PrinterSetChamber = "printer.setChamberTarget";
+    public const string PrinterSetFan = "printer.setFan";
+    public const string PrinterSetAirMode = "printer.setAirMode";
+    public const string PrinterSetAirFilter = "printer.setAirFilter";
+    public const string PrinterStartDrying = "printer.startDrying";
+    public const string PrinterStopDrying = "printer.stopDrying";
+    public const string PrinterHome = "printer.home";
+    public const string PrinterCalibrate = "printer.startCalibration";
 
     public static readonly IReadOnlyList<string> Allowed = new[]
     {
         LightingSetEffect, LightingOff, LightingOn, CaptureStart, CaptureStop, CaptureSaveReplay, PresenceSetCustom,
         PresencePhoneMusic, PresenceSpotifyConnect, PresenceSpotifyDisconnect,
         PrinterSetLight, PrinterPause, PrinterResume, PrinterStop,
+        PrinterSetNozzle, PrinterSetBed, PrinterSetChamber, PrinterSetFan, PrinterSetAirMode, PrinterSetAirFilter,
+        PrinterStartDrying, PrinterStopDrying, PrinterHome, PrinterCalibrate,
     };
+
+    /// <summary>The calibration steps a phone may name (the PC then checks which of them the printer has).</summary>
+    public static readonly IReadOnlyList<string> CalibrationSteps = new[] { "bedLevelling", "vibration", "motorNoise", "nozzleOffset", "highTempBed" };
 
     /// <summary>Longest song title, artist or album accepted from a phone.</summary>
     public const int MaxMusicText = 256;
@@ -308,6 +330,108 @@ public static class LinkActions
                 }
                 return new LinkAction(action, new JsonObject { ["on"] = light.GetValue<bool>() });
             }
+            // The rest of the printer's controls (owner's request, 2026-12-02). Only the shape is checked here: the
+            // PC's printer part keeps every limit of its own (idle or not, what each part stands, what the printer has).
+            case PrinterSetNozzle:
+            {
+                if (!OnlyFields(a, out error, "nozzle", "tempC")) return null;
+                var nozzle = 0;
+                if (a["nozzle"] is not null && !Whole(a["nozzle"], 0, 3, out nozzle) || !Number(a["tempC"], 0, 400, out var temp))
+                {
+                    error = "Give a nozzle (0 to 3) and a temperature in °C.";
+                    return null;
+                }
+                var cleaned = new JsonObject { ["tempC"] = temp };
+                if (a["nozzle"] is not null) cleaned["nozzle"] = nozzle;
+                return new LinkAction(action, cleaned);
+            }
+            case PrinterSetBed:
+            case PrinterSetChamber:
+            {
+                if (!OnlyFields(a, out error, "tempC")) return null;
+                if (!Number(a["tempC"], 0, 200, out var temp))
+                {
+                    error = "Give a temperature in °C.";
+                    return null;
+                }
+                return new LinkAction(action, new JsonObject { ["tempC"] = temp });
+            }
+            case PrinterSetFan:
+            {
+                if (!OnlyFields(a, out error, "fan", "percent", "duringPrint")) return null;
+                if (!Whole(a["fan"], 1, 15, out var fan) || !Number(a["percent"], 0, 100, out var percent) || !OptionalFlag(a["duringPrint"], out var during))
+                {
+                    error = "Give a fan and a speed from 0 to 100 percent.";
+                    return null;
+                }
+                var cleaned = new JsonObject { ["fan"] = fan, ["percent"] = percent };
+                if (during) cleaned["duringPrint"] = true;
+                return new LinkAction(action, cleaned);
+            }
+            case PrinterSetAirMode:
+            {
+                if (!OnlyFields(a, out error, "mode", "duringPrint")) return null;
+                if (!IsString(a["mode"], out var mode) || mode is not ("cooling" or "heating") || !OptionalFlag(a["duringPrint"], out var during))
+                {
+                    error = "Choose the cooling or the heating air mode.";
+                    return null;
+                }
+                var cleaned = new JsonObject { ["mode"] = mode };
+                if (during) cleaned["duringPrint"] = true;
+                return new LinkAction(action, cleaned);
+            }
+            case PrinterSetAirFilter:
+            {
+                if (!OnlyFields(a, out error, "on", "duringPrint")) return null;
+                if (a["on"] is not JsonValue filter || filter.GetValueKind() is not (JsonValueKind.True or JsonValueKind.False) || !OptionalFlag(a["duringPrint"], out var during))
+                {
+                    error = "Say whether the air filter should be on or off.";
+                    return null;
+                }
+                var cleaned = new JsonObject { ["on"] = filter.GetValue<bool>() };
+                if (during) cleaned["duringPrint"] = true;
+                return new LinkAction(action, cleaned);
+            }
+            case PrinterStartDrying:
+            {
+                if (!OnlyFields(a, out error, "unit", "tempC", "hours")) return null;
+                if (!Whole(a["unit"], 1, 8, out var unit) || !Number(a["tempC"], 0, 100, out var temp) || !Whole(a["hours"], 1, 24, out var hours))
+                {
+                    error = "Give a filament unit, a drying temperature in °C and 1 to 24 hours.";
+                    return null;
+                }
+                return new LinkAction(action, new JsonObject { ["unit"] = unit, ["tempC"] = temp, ["hours"] = hours });
+            }
+            case PrinterStopDrying:
+            {
+                if (!OnlyFields(a, out error, "unit")) return null;
+                if (!Whole(a["unit"], 1, 8, out var unit))
+                {
+                    error = "Give a filament unit.";
+                    return null;
+                }
+                return new LinkAction(action, new JsonObject { ["unit"] = unit });
+            }
+            case PrinterCalibrate:
+            {
+                if (!OnlyFields(a, out error, "steps")) return null;
+                if (a["steps"] is not JsonArray list || list.Count is 0 or > 5)
+                {
+                    error = "Choose the calibration steps.";
+                    return null;
+                }
+                var steps = new JsonArray();
+                foreach (var item in list)
+                {
+                    if (!IsString(item, out var step) || !CalibrationSteps.Contains(step, StringComparer.Ordinal) || steps.Any(s => s!.GetValue<string>() == step))
+                    {
+                        error = "That isn't a calibration step.";
+                        return null;
+                    }
+                    steps.Add(step);
+                }
+                return new LinkAction(action, new JsonObject { ["steps"] = steps });
+            }
             default:
                 if (!OnlyFields(a, out error)) return null;
                 return new LinkAction(action, new JsonObject());
@@ -354,6 +478,47 @@ public static class LinkActions
             || double.IsNaN(d) || d < 0 || d > 86400)
             return false;
         seconds = Math.Round(d, 1);
+        return true;
+    }
+
+    /// <summary>A JSON number as a double, however it is held (read from text, or made in memory as a whole number).</summary>
+    private static bool AnyNumber(JsonNode? n, out double d)
+    {
+        d = 0;
+        if (n is not JsonValue v || v.GetValueKind() != JsonValueKind.Number) return false;
+        if (v.TryGetValue(out double asDouble)) d = asDouble;
+        else if (v.TryGetValue(out long asLong)) d = asLong;
+        else if (v.TryGetValue(out int asInt)) d = asInt;
+        else if (v.TryGetValue(out decimal asDecimal)) d = (double)asDecimal;
+        else return false;
+        return double.IsFinite(d);
+    }
+
+    /// <summary>A whole number in a range (2.0 counts, 2.5 does not).</summary>
+    private static bool Whole(JsonNode? n, int min, int max, out int value)
+    {
+        value = 0;
+        if (!AnyNumber(n, out var d) || d < min || d > max || d != Math.Floor(d)) return false;
+        value = (int)d;
+        return true;
+    }
+
+    /// <summary>A number in a range, rounded to one decimal.</summary>
+    private static bool Number(JsonNode? n, double min, double max, out double value)
+    {
+        value = 0;
+        if (!AnyNumber(n, out var d) || d < min || d > max) return false;
+        value = Math.Round(d, 1);
+        return true;
+    }
+
+    /// <summary>A flag that may be left out (then false); anything but true or false is refused.</summary>
+    private static bool OptionalFlag(JsonNode? n, out bool value)
+    {
+        value = false;
+        if (n is null) return true;
+        if (n is not JsonValue v || v.GetValueKind() is not (JsonValueKind.True or JsonValueKind.False)) return false;
+        value = v.GetValue<bool>();
         return true;
     }
 

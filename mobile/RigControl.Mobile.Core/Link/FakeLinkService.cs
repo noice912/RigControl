@@ -219,6 +219,24 @@ public sealed class FakeLinkService : ILinkService
                 case PcAction.PresenceSpotifyDisconnect:
                     notice = "Spotify disconnected";
                     break;
+                case PcAction.PrinterSetNozzle:
+                case PcAction.PrinterSetBed:
+                case PcAction.PrinterSetChamber:
+                case PcAction.PrinterSetFan:
+                case PcAction.PrinterSetAirMode:
+                case PcAction.PrinterSetAirFilter:
+                case PcAction.PrinterStartDrying:
+                case PcAction.PrinterStopDrying:
+                case PcAction.PrinterHome:
+                case PcAction.PrinterCalibrate:
+                    // The sample only says yes or no the way the PC would: nothing is heated or moved during a print.
+                    if (s.Printer is not { Online: true } sample)
+                        return ActionResult.Fail("That isn't available on the PC right now.");
+                    if (!sample.IsIdle && action.Name is PcAction.PrinterSetNozzle or PcAction.PrinterSetBed or PcAction.PrinterHome
+                            or PcAction.PrinterCalibrate or PcAction.PrinterStartDrying)
+                        return ActionResult.Fail("The PC refused that to stay within its safety limits.");
+                    notice = "Sent to the printer";
+                    break;
                 case PcAction.PrinterSetLight:
                 case PcAction.PrinterPause:
                 case PcAction.PrinterResume:

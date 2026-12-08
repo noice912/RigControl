@@ -58,8 +58,24 @@ public sealed record PrinterState
     /// <summary>The printer has a live view the PC can pass on (<see cref="ILinkService.GetPrinterPictureAsync"/>).</summary>
     public bool HasCamera { get; init; }
     public IReadOnlyList<PrinterTemp> Temps { get; init; } = [];
+    /// <summary>The nozzles whose temperature can be set, each with the highest target the PC sends.</summary>
+    public IReadOnlyList<PrinterNozzle> Nozzles { get; init; } = [];
+    /// <summary>The highest bed target; null when the printer reports no bed (or the PC is older).</summary>
+    public int? BedMaxC { get; init; }
+    /// <summary>The range the chamber can be set to; null on a printer without a heated chamber.</summary>
+    public int? ChamberMinC { get; init; }
+    public int? ChamberMaxC { get; init; }
+    public IReadOnlyList<PrinterFan> Fans { get; init; } = [];
+    /// <summary>Null on printers without air modes.</summary>
+    public PrinterAir? Air { get; init; }
+    /// <summary>The calibration steps this printer has.</summary>
+    public IReadOnlyList<string> Calibrations { get; init; } = [];
+    /// <summary>The filament units (AMS).</summary>
+    public IReadOnlyList<PrinterAms> Ams { get; init; } = [];
 
     public bool Online => Connection == "online";
+    /// <summary>Nothing is being printed: the state in which the printer may be heated, homed or calibrated.</summary>
+    public bool IsIdle => Online && State is "IDLE" or "FINISH" or "FAILED";
     /// <summary>A print (or a calibration) is going on and can be paused or stopped.</summary>
     public bool IsBusy => Online && State is "RUNNING" or "PREPARE" or "SLICING" or "PAUSE";
     public bool IsPaused => Online && State == "PAUSE";
@@ -67,6 +83,25 @@ public sealed record PrinterState
 
 /// <param name="TargetC">Null when that part is not being heated.</param>
 public sealed record PrinterTemp(string Name, double NowC, double? TargetC);
+
+/// <summary>A nozzle whose temperature can be set: the printer's own number for it, its name (as in the temperatures) and its limit.</summary>
+public sealed record PrinterNozzle(int Id, string Name, int MaxC);
+
+/// <param name="Percent">0 to 100; null when the printer has not said.</param>
+/// <param name="Mode">"set": the speed can be set now; "auto": the printer runs it itself in this air mode; "off": this air mode keeps it off.</param>
+public sealed record PrinterFan(int Id, string Name, int? Percent, string Mode);
+
+/// <param name="Mode">"cooling" or "heating"; null when the printer is in a mode of its own.</param>
+/// <param name="Filter">In cooling mode on printers that can: one fan filters the chamber air. Null when there is no such switch now.</param>
+public sealed record PrinterAir(string? Mode, IReadOnlyList<string> Modes, bool? Filter);
+
+/// <summary>One filament unit (AMS).</summary>
+/// <param name="DryMinutesLeft">Null unless the unit is drying its filament right now.</param>
+public sealed record PrinterAms(int Unit, string Name, int? HumidityPercent, double? TempC, int? DryMinutesLeft, int? DryTargetC,
+    bool CanDry, int? DryMinC, int? DryMaxC, string? Feeds, IReadOnlyList<PrinterSlot> Slots);
+
+/// <param name="Material">Null for an empty slot.</param>
+public sealed record PrinterSlot(int Slot, string? Material, string? Color, int? RemainPercent);
 
 /// <summary>A picture from the printer's camera, or why there is none right now.</summary>
 /// <param name="State">"ok" (with <paramref name="Jpeg"/>), "starting" (the camera was just started) or "unavailable".</param>

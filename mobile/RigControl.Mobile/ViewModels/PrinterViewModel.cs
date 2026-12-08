@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -53,6 +54,26 @@ public sealed partial class PrinterViewModel : ObservableObject
     [ObservableProperty] public partial string? Message { get; set; }
     [ObservableProperty] public partial bool MessageIsError { get; set; }
     [ObservableProperty] public partial bool Sending { get; set; }
+
+    // The printer's other controls. The PC applies every limit itself; these only show what it offers.
+    /// <summary>Nothing is being printed: heating, homing and calibrating are possible.</summary>
+    [ObservableProperty] public partial bool Idle { get; set; }
+    [ObservableProperty] public partial bool HasHeat { get; set; }
+    [ObservableProperty] public partial bool HasFans { get; set; }
+    [ObservableProperty] public partial bool HasAir { get; set; }
+    [ObservableProperty] public partial string AirText { get; set; } = "";
+    [ObservableProperty] public partial bool CanCool { get; set; }
+    [ObservableProperty] public partial bool CanHeatAir { get; set; }
+    [ObservableProperty] public partial bool HasAirFilter { get; set; }
+    [ObservableProperty] public partial bool AirFilterOn { get; set; }
+    [ObservableProperty] public partial bool HasAms { get; set; }
+    [ObservableProperty] public partial bool HasCalibration { get; set; }
+
+    public ObservableCollection<HeatItem> Heat { get; } = [];
+    public ObservableCollection<PrinterFanItem> Fans { get; } = [];
+    public ObservableCollection<AmsItem> Ams { get; } = [];
+    public ObservableCollection<CalibrationItem> Calibrations { get; } = [];
+    private string? _airMode;
 
     public PrinterViewModel(ILinkService link)
     {
@@ -241,10 +262,276 @@ public sealed partial class PrinterViewModel : ObservableObject
             HasCamera = p.Online && p.HasCamera;
             if (!HasCamera)
                 CameraImage = null;
+            ApplyControls(p);
         }
         finally
         {
             _applying = false;
+        }
+    }
+
+    private static readonly Dictionary<string, string> CalibrationWords = new(StringComparer.Ordinal)
+    {
+        ["bedLevelling"] = "Bed levelling",
+        ["vibration"] = "Vibration compensation",
+        ["motorNoise"] = "Motor noise cancellation",
+        ["nozzleOffset"] = "Nozzle offset calibration",
+        ["highTempBed"] = "High-temperature bed levelling",
+    };
+
+    /// <summary>What "Full calibration" runs: everything except the hot-bed levelling, which needs the filament unloaded first.</summary>
+    private static readonly string[] FullCalibration = { "bedLevelling", "vibration", "motorNoise", "nozzleOffset" };
+
+    /// <summary>
+    /// The controls the PC offers for this printer. Lists are updated in place while they hold the same things, so a
+    /// number being typed or a slider being dragged is not reset by the next reading.
+    /// </summary>
+    private void ApplyControls(PrinterState p)
+    {
+        Idle = p.IsIdle;
+
+        // Temperatures: each nozzle, the bed, the chamber.
+        var heat = new List<(string Key, string Label, int Min, int Max, PrinterTemp? Now)>();
+        if (p.Online)
+        {
+            foreach (var n in p.Nozzles)
+                heat.Add(($"nozzle:{n.Id}", n.Name, 1, n.MaxC, p.Temps.FirstOrDefault(t => t.Name == n.Name)));
+            if (p.BedMaxC is { } bedMax)
+                heat.Add(("bed", "Bed", 1, bedMax, p.Temps.FirstOrDefault(t => t.Name == "Bed")));
+            if (p.ChamberMinC is { } chamberMin && p.ChamberMaxC is { } chamberMax)
+                heat.Add(("chamber", "Chamber", chamberMin, chamberMax, p.Temps.FirstOrDefault(t => t.Name == "Chamber")));
+        }
+        if (!Heat.Select(h => h.Key).SequenceEqual(heat.Select(h => h.Key)))
+        {
+            Heat.Clear();
+            foreach (var h in heat)
+                Heat.Add(new HeatItem(h.Key, h.Label, SetHeat));
+        }
+        for (var i = 0; i < heat.Count; i++)
+        {
+            var item = Heat[i];
+            item.MinC = heat[i].Min;
+            item.MaxC = heat[i].Max;
+            item.Status = heat[i].Now is { } now ? PrinterText.Temp(now) : "";
+            item.Range = heat[i].Min > 1 ? $"{heat[i].Min} to {heat[i].Max} °C" : $"up to {heat[i].Max} °C";
+            // The chamber may be set during a print (the PC allows it); nozzles and the bed only while idle.
+            item.Enabled = heat[i].Key == "chamber" || p.IsIdle;
+            if (item.Target.Length == 0)
+                item.Target = ((int)(heat[i].Now?.TargetC ?? (heat[i].Key == "bed" ? 60 : heat[i].Key == "chamber" ? heat[i].Min : 220))).ToString(CultureInfo.InvariantCulture);
+        }
+        HasHeat = Heat.Count > 0;
+
+        // Fans.
+        IReadOnlyList<PrinterFan> fans = p.Online ? p.Fans : Array.Empty<PrinterFan>();
+        if (!Fans.Select(f => f.Id).SequenceEqual(fans.Select(f => f.Id)))
+        {
+            Fans.Clear();
+            foreach (var f in fans)
+                Fans.Add(new PrinterFanItem(f.Id, f.Name, SetFan));
+        }
+        for (var i = 0; i < fans.Count; i++)
+        {
+            var item = Fans[i];
+            item.CanSet = fans[i].Mode == "set";
+            item.Status = fans[i].Mode switch
+            {
+                "off" => "Stays off in this air mode",
+                "auto" => "Run by the printer in this air mode",
+                _ => fans[i].Percent is { } percent ? (percent == 0 ? "Off" : $"{percent} %") : "",
+            };
+            if (!item.Dragging)
+                item.Percent = fans[i].Percent ?? 0;
+        }
+        HasFans = Fans.Count > 0;
+
+        // Air mode and its filter.
+        HasAir = p.Online && p.Air is not null;
+        _airMode = p.Air?.Mode;
+        AirText = p.Air?.Mode switch
+        {
+            "heating" => "Heating: keeps the warmth in, for ABS, ASA, PC and PA.",
+            "cooling" => "Cooling: fresh air through the chamber, for PLA, PETG and TPU.",
+            _ => "The printer is in an air mode of its own.",
+        };
+        CanCool = HasAir && p.Air!.Modes.Contains("cooling") && p.Air.Mode != "cooling";
+        CanHeatAir = HasAir && p.Air!.Modes.Contains("heating") && p.Air.Mode != "heating";
+        HasAirFilter = HasAir && p.Air!.Filter is not null;
+        AirFilterOn = p.Air?.Filter == true;
+
+        // Filament units.
+        IReadOnlyList<PrinterAms> units = p.Online ? p.Ams : Array.Empty<PrinterAms>();
+        if (!Ams.Select(a => a.Unit).SequenceEqual(units.Select(a => a.Unit)))
+        {
+            Ams.Clear();
+            foreach (var a in units)
+                Ams.Add(new AmsItem(a.Unit, StartDrying, StopDrying));
+        }
+        for (var i = 0; i < units.Count; i++)
+        {
+            var a = units[i];
+            var item = Ams[i];
+            item.Title = a.Name == "AMS" ? $"AMS {a.Unit}" : $"AMS {a.Unit} · {a.Name}";
+            var parts = new List<string>();
+            if (a.HumidityPercent is { } humidity)
+                parts.Add($"{humidity} % humidity");
+            if (a.TempC is { } inside)
+                parts.Add($"{inside.ToString("0", CultureInfo.InvariantCulture)} °C inside");
+            if (a.DryMinutesLeft is { } left)
+                parts.Add("drying" + (a.DryTargetC is { } target ? $" at {target} °C" : "") + ", " + (PrinterText.TimeLeft(left) ?? "") + " left");
+            item.Status = string.Join(" · ", parts);
+            item.Slots = string.Join("   ", a.Slots.Select(s => s.Material is { } material
+                ? $"{s.Slot}: {material}" + (s.RemainPercent is { } remain ? $" {remain} %" : "")
+                : $"{s.Slot}: empty"));
+            item.Drying = a.DryMinutesLeft is not null;
+            item.CanStart = a.CanDry && a.DryMinutesLeft is null && a.DryMinC is not null && a.DryMaxC is not null;
+            item.MinC = a.DryMinC ?? 0;
+            item.MaxC = a.DryMaxC ?? 0;
+            item.Range = a.CanDry && a.DryMinC is { } min && a.DryMaxC is { } max ? $"{min} to {max} °C, 1 to 24 hours" : "";
+            if (item.Temp.Length == 0 && a.DryMinC is { } first)
+                item.Temp = first.ToString(CultureInfo.InvariantCulture);
+        }
+        HasAms = Ams.Count > 0;
+
+        // Calibration steps.
+        IReadOnlyList<string> steps = p.Online ? p.Calibrations : Array.Empty<string>();
+        if (!Calibrations.Select(c => c.Key).SequenceEqual(steps))
+        {
+            Calibrations.Clear();
+            foreach (var step in steps)
+                Calibrations.Add(new CalibrationItem(step, CalibrationWords.GetValueOrDefault(step, step)));
+        }
+        HasCalibration = Calibrations.Count > 0;
+    }
+
+    /// <summary>The person agreed to change something while a print runs (fans and air may be; the PC asks for that word).</summary>
+    private async Task<bool?> AgreedDuringPrint(string what)
+    {
+        if (!PrintRunning)
+            return false;
+        var sure = await Shell.Current.DisplayAlertAsync($"Change {what} during the print?",
+            "Changing it while the printer is printing can affect how the print comes out.", "Change anyway", "Cancel");
+        return sure ? true : null;
+    }
+
+    private async Task SetHeat(HeatItem item, bool off)
+    {
+        var target = 0;
+        if (!off)
+        {
+            if (!int.TryParse(item.Target.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out target) || target < item.MinC || target > item.MaxC)
+            {
+                ShowMessage($"{item.Label}: type a temperature, {item.Range}.", error: true);
+                return;
+            }
+        }
+        var action = item.Key switch
+        {
+            "bed" => PcAction.BedTarget(target),
+            "chamber" => PcAction.ChamberTarget(target),
+            _ => PcAction.NozzleTarget(int.Parse(item.Key.AsSpan("nozzle:".Length), NumberStyles.None, CultureInfo.InvariantCulture), target),
+        };
+        await Do(action, off ? $"{item.Label}: heating switched off." : $"{item.Label}: heating to {target} °C.");
+    }
+
+    private async Task SetFan(PrinterFanItem item)
+    {
+        try
+        {
+            var percent = (int)Math.Round(item.Percent / 10.0) * 10;
+            if (await AgreedDuringPrint("the " + item.Name.ToLowerInvariant()) is not { } during)
+                return;
+            await Do(PcAction.Fan(item.Id, percent, during), percent == 0 ? $"{item.Name} switched off." : $"{item.Name} set to {percent} %.");
+        }
+        finally
+        {
+            item.Dragging = false; // the next reading puts the slider where the fan really is
+        }
+    }
+
+    [RelayCommand]
+    private Task AirCooling() => SetAirMode("cooling");
+
+    [RelayCommand]
+    private Task AirHeating() => SetAirMode("heating");
+
+    private async Task SetAirMode(string mode)
+    {
+        if (_airMode == mode || await AgreedDuringPrint("the air mode") is not { } during)
+            return;
+        await Do(PcAction.AirMode(mode, during), $"The printer's air is set for {mode}.");
+    }
+
+    partial void OnAirFilterOnChanged(bool value)
+    {
+        if (!_applying)
+            _ = SetAirFilter(value);
+    }
+
+    private async Task SetAirFilter(bool on)
+    {
+        if (await AgreedDuringPrint("the air filter") is { } during)
+            await Do(PcAction.AirFilter(on, during));
+        else
+            await RefreshQuietly(); // put the switch back
+    }
+
+    private async Task StartDrying(AmsItem item)
+    {
+        if (!int.TryParse(item.Temp.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var temp) || temp < item.MinC || temp > item.MaxC
+            || !int.TryParse(item.Hours.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var hours) || hours is < 1 or > 24)
+        {
+            ShowMessage($"{item.Title}: type a drying temperature and time, {item.Range}.", error: true);
+            return;
+        }
+        await Do(PcAction.StartDrying(item.Unit, temp, hours), $"{item.Title} started drying.");
+    }
+
+    private Task StopDrying(AmsItem item) => Do(PcAction.StopDrying(item.Unit), $"{item.Title} stopped drying.");
+
+    [RelayCommand]
+    private async Task Home()
+    {
+        var sure = await Shell.Current.DisplayAlertAsync("Home the printer?",
+            "The print head and the bed move to their start positions. Take any finished print off the plate first, and make sure nothing is in the way inside the printer.",
+            "Home now", "Cancel");
+        if (sure)
+            await Do(PcAction.Home(), "The printer is homing.");
+    }
+
+    [RelayCommand]
+    private Task CalibrateChosen() => Calibrate(Calibrations.Where(c => c.Chosen).Select(c => c.Key).ToList());
+
+    [RelayCommand]
+    private Task CalibrateFull() => Calibrate(Calibrations.Select(c => c.Key).Where(k => FullCalibration.Contains(k)).ToList());
+
+    private async Task Calibrate(List<string> steps)
+    {
+        if (steps.Count == 0)
+        {
+            ShowMessage("Choose the calibration steps first, or use Full calibration.", error: true);
+            return;
+        }
+        var names = string.Join(", ", steps.Select(s => CalibrationWords.GetValueOrDefault(s, s).ToLowerInvariant()));
+        var sure = await Shell.Current.DisplayAlertAsync("Start this calibration?",
+            $"The printer will run: {names}. The print head and the bed move and heat up by themselves, and it can take a good while. "
+            + "Take any finished print off the plate first, and make sure nothing is in the way inside the printer."
+            + (steps.Contains("highTempBed") ? " For the high-temperature bed levelling, unload the filament from the nozzles first." : ""),
+            "Start calibration", "Cancel");
+        if (sure)
+            await Do(PcAction.Calibrate(steps), "The printer is calibrating.");
+    }
+
+    private async Task RefreshQuietly()
+    {
+        if (_pcId is not { } pc)
+            return;
+        try
+        {
+            await RefreshAsync(pc, CancellationToken.None);
+        }
+        catch (Exception)
+        {
+            // The next regular reading puts things right.
         }
     }
 
@@ -391,4 +678,117 @@ public sealed partial class PrinterViewModel : ObservableObject
         Message = text;
         MessageIsError = error;
     }
+}
+
+/// <summary>A part whose temperature can be set from the Printer tab: a nozzle, the bed or the chamber.</summary>
+public sealed partial class HeatItem : ObservableObject
+{
+    private readonly Func<HeatItem, bool, Task> _set;
+
+    public HeatItem(string key, string label, Func<HeatItem, bool, Task> set)
+    {
+        Key = key;
+        Label = label;
+        _set = set;
+    }
+
+    /// <summary>"nozzle:0", "bed" or "chamber".</summary>
+    public string Key { get; }
+    public string Label { get; }
+    public int MinC { get; set; }
+    public int MaxC { get; set; }
+
+    /// <summary>"219 °C → 220 °C" while it is heated, else "31 °C".</summary>
+    [ObservableProperty] public partial string Status { get; set; } = "";
+    /// <summary>"up to 350 °C".</summary>
+    [ObservableProperty] public partial string Range { get; set; } = "";
+    /// <summary>What is typed in the box, in °C.</summary>
+    [ObservableProperty] public partial string Target { get; set; } = "";
+    [ObservableProperty] public partial bool Enabled { get; set; }
+
+    [RelayCommand]
+    private Task Set() => _set(this, false);
+
+    [RelayCommand]
+    private Task Off() => _set(this, true);
+}
+
+/// <summary>One of the printer's fans on the Printer tab.</summary>
+public sealed partial class PrinterFanItem : ObservableObject
+{
+    private readonly Func<PrinterFanItem, Task> _set;
+
+    public PrinterFanItem(int id, string name, Func<PrinterFanItem, Task> set)
+    {
+        Id = id;
+        Name = name;
+        _set = set;
+    }
+
+    public int Id { get; }
+    public string Name { get; }
+
+    /// <summary>The slider is being moved: readings from the printer leave it alone until it is let go.</summary>
+    public bool Dragging { get; set; }
+
+    [ObservableProperty] public partial string Status { get; set; } = "";
+    [ObservableProperty] public partial double Percent { get; set; }
+    [ObservableProperty] public partial bool CanSet { get; set; }
+
+    [RelayCommand]
+    private void DragStarted() => Dragging = true;
+
+    /// <summary>The slider was let go: that speed is sent.</summary>
+    [RelayCommand]
+    private Task DragCompleted() => _set(this);
+}
+
+/// <summary>One filament unit (AMS) on the Printer tab.</summary>
+public sealed partial class AmsItem : ObservableObject
+{
+    private readonly Func<AmsItem, Task> _start;
+    private readonly Func<AmsItem, Task> _stop;
+
+    public AmsItem(int unit, Func<AmsItem, Task> start, Func<AmsItem, Task> stop)
+    {
+        Unit = unit;
+        _start = start;
+        _stop = stop;
+    }
+
+    public int Unit { get; }
+    public int MinC { get; set; }
+    public int MaxC { get; set; }
+
+    [ObservableProperty] public partial string Title { get; set; } = "";
+    [ObservableProperty] public partial string Status { get; set; } = "";
+    [ObservableProperty] public partial string Slots { get; set; } = "";
+    [ObservableProperty] public partial string Range { get; set; } = "";
+    /// <summary>A drying run is going on: it can be stopped.</summary>
+    [ObservableProperty] public partial bool Drying { get; set; }
+    /// <summary>The unit has a heater and is not drying: a run can be started.</summary>
+    [ObservableProperty] public partial bool CanStart { get; set; }
+    [ObservableProperty] public partial string Temp { get; set; } = "";
+    [ObservableProperty] public partial string Hours { get; set; } = "8";
+
+    [RelayCommand]
+    private Task Dry() => _start(this);
+
+    [RelayCommand]
+    private Task StopDrying() => _stop(this);
+}
+
+/// <summary>One calibration step that can be ticked on the Printer tab.</summary>
+public sealed partial class CalibrationItem : ObservableObject
+{
+    public CalibrationItem(string key, string label)
+    {
+        Key = key;
+        Label = label;
+    }
+
+    public string Key { get; }
+    public string Label { get; }
+
+    [ObservableProperty] public partial bool Chosen { get; set; }
 }

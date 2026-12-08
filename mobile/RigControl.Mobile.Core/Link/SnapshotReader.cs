@@ -93,8 +93,59 @@ public static class SnapshotReader
                 .Where(t => t.Name is not null && t.Now is { } now && now is > -100 and < 1000)
                 .Select(t => new PrinterTemp(t.Name!, Math.Round(t.Now!.Value), t.Target is > 0 and < 1000 ? Math.Round(t.Target.Value) : null))
                 .ToArray(),
+            Nozzles = Items(p["nozzles"]).Take(4)
+                .Select(n => (Id: Whole(n["id"], 0, 3), Name: Text(n["name"], 24), Max: Whole(n["maxC"], 100, 400)))
+                .Where(n => n.Id is not null && n.Name is not null && n.Max is not null)
+                .Select(n => new PrinterNozzle(n.Id!.Value, n.Name!, n.Max!.Value))
+                .ToArray(),
+            BedMaxC = Whole(p["bedMaxC"], 40, 200),
+            ChamberMinC = Whole(p["chamberMinC"], 0, 100),
+            ChamberMaxC = Whole(p["chamberMaxC"], 20, 100),
+            Fans = Items(p["fans"]).Take(8)
+                .Select(f => (Id: Whole(f["id"], 1, 15), Name: Text(f["name"], 32), Percent: Whole(f["percent"], 0, 100), Mode: Text(f["mode"], 8)))
+                .Where(f => f.Id is not null && f.Name is not null && f.Mode is "set" or "auto" or "off")
+                .Select(f => new PrinterFan(f.Id!.Value, f.Name!, f.Percent, f.Mode!))
+                .ToArray(),
+            Air = Air(p["air"] as JsonObject),
+            Calibrations = (p["calibrations"] as JsonArray ?? new JsonArray()).Take(8).Select(c => Text(c, 16))
+                .Where(c => c is "bedLevelling" or "vibration" or "motorNoise" or "nozzleOffset" or "highTempBed").Select(c => c!).Distinct().ToArray(),
+            Ams = Items(p["ams"]).Take(8)
+                .Select(a => (Unit: Whole(a["unit"], 1, 8), Json: a))
+                .Where(a => a.Unit is not null)
+                .Select(a => new PrinterAms(
+                    a.Unit!.Value,
+                    Text(a.Json["name"], 32) ?? "AMS",
+                    Whole(a.Json["humidity"], 0, 100),
+                    Num(a.Json["tempC"]) is { } t and > -50 and < 150 ? Math.Round(t, 1) : null,
+                    Whole(a.Json["dryMinutesLeft"], 1, 100_000),
+                    Whole(a.Json["dryTargetC"], 1, 150),
+                    Bool(a.Json["canDry"]) ?? false,
+                    Whole(a.Json["dryMinC"], 20, 150),
+                    Whole(a.Json["dryMaxC"], 20, 150),
+                    Text(a.Json["feeds"], 8) is "left" or "right" ? Text(a.Json["feeds"], 8) : null,
+                    Items(a.Json["slots"]).Take(8)
+                        .Select(s => (Slot: Whole(s["slot"], 1, 16), Json: s))
+                        .Where(s => s.Slot is not null)
+                        .Select(s => new PrinterSlot(s.Slot!.Value, Text(s.Json["material"], 32), Color(Text(s.Json["color"], 8)), Whole(s.Json["remain"], 0, 100)))
+                        .ToArray()))
+                .ToArray(),
         };
     }
+
+    private static PrinterAir? Air(JsonObject? air)
+    {
+        if (air is null)
+            return null;
+        var modes = (air["modes"] as JsonArray ?? new JsonArray()).Take(4).Select(m => Text(m, 12)).Where(m => m is "cooling" or "heating").Select(m => m!).Distinct().ToArray();
+        if (modes.Length == 0)
+            return null;
+        var mode = Text(air["mode"], 12);
+        return new PrinterAir(modes.Contains(mode) ? mode : null, modes, Bool(air["filter"]));
+    }
+
+    /// <summary>"#RRGGBB" only: it is handed to the screen as a colour.</summary>
+    private static string? Color(string? text) =>
+        text is { Length: 7 } && text[0] == '#' && text.Skip(1).All(char.IsAsciiHexDigit) ? text.ToUpperInvariant() : null;
 
     private static int? Whole(JsonNode? n, int min, int max) =>
         Num(n) is { } d && d >= min && d <= max ? (int)Math.Round(d) : null;

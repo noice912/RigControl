@@ -22,12 +22,24 @@ public sealed record PcAction
     public const string PrinterPause = "printer.pause";
     public const string PrinterResume = "printer.resume";
     public const string PrinterStop = "printer.stop";
+    public const string PrinterSetNozzle = "printer.setNozzleTarget";
+    public const string PrinterSetBed = "printer.setBedTarget";
+    public const string PrinterSetChamber = "printer.setChamberTarget";
+    public const string PrinterSetFan = "printer.setFan";
+    public const string PrinterSetAirMode = "printer.setAirMode";
+    public const string PrinterSetAirFilter = "printer.setAirFilter";
+    public const string PrinterStartDrying = "printer.startDrying";
+    public const string PrinterStopDrying = "printer.stopDrying";
+    public const string PrinterHome = "printer.home";
+    public const string PrinterCalibrate = "printer.startCalibration";
 
     public static readonly FrozenSet<string> Allowed = new[]
     {
         LightingSetEffect, LightingOn, LightingOff, CaptureStart, CaptureStop, CaptureSaveReplay, PresenceSetCustom,
         PresencePhoneMusic, PresenceSpotifyConnect, PresenceSpotifyDisconnect,
         PrinterSetLight, PrinterPause, PrinterResume, PrinterStop,
+        PrinterSetNozzle, PrinterSetBed, PrinterSetChamber, PrinterSetFan, PrinterSetAirMode, PrinterSetAirFilter,
+        PrinterStartDrying, PrinterStopDrying, PrinterHome, PrinterCalibrate,
     }.ToFrozenSet(StringComparer.Ordinal);
 
     public string Name { get; }
@@ -102,6 +114,56 @@ public sealed record PcAction
 
     /// <summary>Stops the print for good. Ask the person first: it cannot be picked up again.</summary>
     public static PcAction StopPrint() => new(PrinterStop, null);
+
+    // The rest of the printer's controls. The PC applies every limit itself (idle or not, what each part stands).
+
+    /// <summary>A nozzle's target in °C; 0 switches its heating off.</summary>
+    public static PcAction NozzleTarget(int nozzle, int tempC) =>
+        new(PrinterSetNozzle, null, new System.Text.Json.Nodes.JsonObject { ["nozzle"] = nozzle, ["tempC"] = tempC });
+
+    public static PcAction BedTarget(int tempC) => new(PrinterSetBed, null, new System.Text.Json.Nodes.JsonObject { ["tempC"] = tempC });
+
+    public static PcAction ChamberTarget(int tempC) => new(PrinterSetChamber, null, new System.Text.Json.Nodes.JsonObject { ["tempC"] = tempC });
+
+    /// <param name="duringPrint">The person agreed to change it although a print is running.</param>
+    public static PcAction Fan(int fan, int percent, bool duringPrint = false) =>
+        new(PrinterSetFan, null, Agreed(new System.Text.Json.Nodes.JsonObject { ["fan"] = fan, ["percent"] = percent }, duringPrint));
+
+    public static PcAction AirMode(string mode, bool duringPrint = false)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(mode);
+        return new(PrinterSetAirMode, null, Agreed(new System.Text.Json.Nodes.JsonObject { ["mode"] = mode }, duringPrint));
+    }
+
+    public static PcAction AirFilter(bool on, bool duringPrint = false) =>
+        new(PrinterSetAirFilter, null, Agreed(new System.Text.Json.Nodes.JsonObject { ["on"] = on }, duringPrint));
+
+    public static PcAction StartDrying(int unit, int tempC, int hours) =>
+        new(PrinterStartDrying, null, new System.Text.Json.Nodes.JsonObject { ["unit"] = unit, ["tempC"] = tempC, ["hours"] = hours });
+
+    public static PcAction StopDrying(int unit) => new(PrinterStopDrying, null, new System.Text.Json.Nodes.JsonObject { ["unit"] = unit });
+
+    /// <summary>Homes all axes. Ask the person first: the head and the bed move.</summary>
+    public static PcAction Home() => new(PrinterHome, null);
+
+    /// <summary>Starts the printer's own calibration with these steps. Ask the person first.</summary>
+    public static PcAction Calibrate(IEnumerable<string> steps)
+    {
+        ArgumentNullException.ThrowIfNull(steps);
+        var list = new System.Text.Json.Nodes.JsonArray();
+        foreach (var step in steps.Distinct(StringComparer.Ordinal))
+            list.Add(step);
+        if (list.Count == 0)
+            throw new ArgumentException("Choose at least one calibration step.", nameof(steps));
+        return new(PrinterCalibrate, null, new System.Text.Json.Nodes.JsonObject { ["steps"] = list });
+    }
+
+    private static System.Text.Json.Nodes.JsonObject Agreed(System.Text.Json.Nodes.JsonObject args, bool duringPrint)
+    {
+        if (duringPrint)
+            args["duringPrint"] = true;
+        return args;
+    }
 
     /// <summary>
     /// The arguments as the protocol carries them (docs/protocols/link.md): strings, except presence.setCustom's

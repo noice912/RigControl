@@ -33,6 +33,60 @@ public class PrinterSnapshotTests
     }
 
     [Fact]
+    public void What_can_be_set_arrives_with_the_PCs_own_limits()
+    {
+        var p = Read("""
+            {"printer":{"connection":"online","state":"IDLE",
+              "nozzles":[{"id":0,"name":"Right nozzle","maxC":350},{"id":1,"name":"Left nozzle","maxC":300},{"id":9,"name":"x","maxC":300},{"id":2,"name":"y","maxC":9000}],
+              "bedMaxC":120,"chamberMinC":40,"chamberMaxC":65,
+              "fans":[{"id":1,"name":"Part cooling fan","percent":0,"mode":"set"},{"id":6,"name":"Heating fan","percent":0,"mode":"off"},{"id":2,"name":"Aux","percent":50,"mode":"turbo"}],
+              "air":{"mode":"cooling","modes":["cooling","heating","exhaust"],"filter":false},
+              "calibrations":["bedLevelling","vibration","lidar","vibration"],
+              "ams":[{"unit":2,"name":"AMS 2 Pro","humidity":18,"tempC":44.7,"dryMinutesLeft":1120,"dryTargetC":45,"canDry":true,"dryMinC":45,"dryMaxC":65,"feeds":"right",
+                      "slots":[{"slot":1,"material":"PLA Silk+","color":"#d02727","remain":100},{"slot":2,"material":null,"color":"red","remain":null}]},
+                     {"unit":99,"name":"not a unit"}]}}
+            """).Printer!;
+
+        Assert.True(p.IsIdle);
+        Assert.Equal([new PrinterNozzle(0, "Right nozzle", 350), new PrinterNozzle(1, "Left nozzle", 300)], p.Nozzles);   // odd ones are left out
+        Assert.Equal(120, p.BedMaxC);
+        Assert.Equal((40, 65), (p.ChamberMinC, p.ChamberMaxC));
+        Assert.Equal([new PrinterFan(1, "Part cooling fan", 0, "set"), new PrinterFan(6, "Heating fan", 0, "off")], p.Fans);
+        Assert.Equal("cooling", p.Air!.Mode);
+        Assert.Equal(["cooling", "heating"], p.Air.Modes);
+        Assert.False(p.Air.Filter);
+        Assert.Equal(["bedLevelling", "vibration"], p.Calibrations);
+        var unit = Assert.Single(p.Ams);
+        Assert.Equal((2, "AMS 2 Pro", 18, 44.7, 1120, 45, true, 45, 65, "right"),
+            (unit.Unit, unit.Name, unit.HumidityPercent, unit.TempC, unit.DryMinutesLeft, unit.DryTargetC, unit.CanDry, unit.DryMinC, unit.DryMaxC, unit.Feeds));
+        Assert.Equal([new PrinterSlot(1, "PLA Silk+", "#D02727", 100), new PrinterSlot(2, null, null, null)], unit.Slots);
+    }
+
+    [Fact]
+    public void The_new_printer_actions_carry_what_the_PC_expects()
+    {
+        Assert.Equal("""{"nozzle":1,"tempC":220}""", PcAction.NozzleTarget(1, 220).ToJsonArgs().ToJsonString());
+        Assert.Equal("""{"tempC":60}""", PcAction.BedTarget(60).ToJsonArgs().ToJsonString());
+        Assert.Equal("""{"tempC":0}""", PcAction.ChamberTarget(0).ToJsonArgs().ToJsonString());
+        Assert.Equal("""{"fan":3,"percent":50}""", PcAction.Fan(3, 50).ToJsonArgs().ToJsonString());
+        Assert.Equal("""{"fan":3,"percent":50,"duringPrint":true}""", PcAction.Fan(3, 50, duringPrint: true).ToJsonArgs().ToJsonString());
+        Assert.Equal("""{"mode":"heating"}""", PcAction.AirMode("heating").ToJsonArgs().ToJsonString());
+        Assert.Equal("""{"on":true,"duringPrint":true}""", PcAction.AirFilter(true, duringPrint: true).ToJsonArgs().ToJsonString());
+        Assert.Equal("""{"unit":2,"tempC":55,"hours":8}""", PcAction.StartDrying(2, 55, 8).ToJsonArgs().ToJsonString());
+        Assert.Equal("""{"unit":2}""", PcAction.StopDrying(2).ToJsonArgs().ToJsonString());
+        Assert.Equal("{}", PcAction.Home().ToJsonArgs().ToJsonString());
+        Assert.Equal("""{"steps":["bedLevelling","vibration"]}""", PcAction.Calibrate(["bedLevelling", "vibration", "bedLevelling"]).ToJsonArgs().ToJsonString());
+        Assert.Throws<ArgumentException>(() => PcAction.Calibrate([]));
+        // Every one of them passes the PC's own check as it is.
+        foreach (var action in new[]
+                 {
+                     PcAction.NozzleTarget(1, 220), PcAction.BedTarget(60), PcAction.ChamberTarget(0), PcAction.Fan(3, 50, true), PcAction.AirMode("cooling"),
+                     PcAction.AirFilter(false), PcAction.StartDrying(2, 55, 8), PcAction.StopDrying(2), PcAction.Home(), PcAction.Calibrate(["motorNoise"]),
+                 })
+            Assert.NotNull(global::RigControl.Link.LinkActions.Check(action.Name, action.ToJsonArgs(), out _));
+    }
+
+    [Fact]
     public void A_PC_without_a_printer_or_an_older_PC_has_none()
     {
         Assert.Null(Read("""{"printer":null}""").Printer);

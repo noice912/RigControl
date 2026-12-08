@@ -96,6 +96,16 @@ public class LinkModuleTests : IDisposable
     [InlineData("printer.pause", null, "printer", "pause", null)]
     [InlineData("printer.resume", null, "printer", "resume", null)]
     [InlineData("printer.stop", null, "printer", "stop", null)]
+    [InlineData("printer.setNozzleTarget", """{"nozzle":1,"tempC":220}""", "printer", "setNozzleTarget", """{"tempC":220,"nozzle":1}""")]
+    [InlineData("printer.setBedTarget", """{"tempC":60}""", "printer", "setBedTarget", """{"tempC":60}""")]
+    [InlineData("printer.setChamberTarget", """{"tempC":0}""", "printer", "setChamberTarget", """{"tempC":0}""")]
+    [InlineData("printer.setFan", """{"fan":3,"percent":50,"duringPrint":true}""", "printer", "setFan", """{"fan":3,"percent":50,"duringPrint":true}""")]
+    [InlineData("printer.setAirMode", """{"mode":"heating"}""", "printer", "setAirMode", """{"mode":"heating"}""")]
+    [InlineData("printer.setAirFilter", """{"on":true}""", "printer", "setAirFilter", """{"on":true}""")]
+    [InlineData("printer.startDrying", """{"unit":2,"tempC":55,"hours":8}""", "printer", "startDrying", """{"unit":2,"tempC":55,"hours":8}""")]
+    [InlineData("printer.stopDrying", """{"unit":2}""", "printer", "stopDrying", """{"unit":2}""")]
+    [InlineData("printer.home", null, "printer", "home", null)]
+    [InlineData("printer.startCalibration", """{"steps":["bedLevelling","vibration"]}""", "printer", "startCalibration", """{"steps":["bedLevelling","vibration"]}""")]
     public async Task Allowed_actions_run_through_the_dispatcher_and_show_a_notice(string action, string? args, string module, string method, string? rpcArgs)
     {
         var (m, fakes, notices, _) = Make();
@@ -179,6 +189,15 @@ public class LinkModuleTests : IDisposable
             ["presence.phoneMusic"] = "{}",
             ["presence.spotifyConnect"] = """{"refreshToken":"abcdefghijklmnopqrstuvwxyz"}""",
             ["printer.setLight"] = """{"on":true}""",
+            ["printer.setNozzleTarget"] = """{"tempC":200}""",
+            ["printer.setBedTarget"] = """{"tempC":60}""",
+            ["printer.setChamberTarget"] = """{"tempC":45}""",
+            ["printer.setFan"] = """{"fan":1,"percent":50}""",
+            ["printer.setAirMode"] = """{"mode":"cooling"}""",
+            ["printer.setAirFilter"] = """{"on":false}""",
+            ["printer.startDrying"] = """{"unit":1,"tempC":55,"hours":8}""",
+            ["printer.stopDrying"] = """{"unit":1}""",
+            ["printer.startCalibration"] = """{"steps":["vibration"]}""",
         };
         foreach (var name in LinkActions.Allowed)
         {
@@ -224,8 +243,12 @@ public class LinkModuleTests : IDisposable
         {"paired":true,"name":"Bambu Lab H2C","address":"192.168.1.100","connection":"online","message":null,"firmware":"01.03.00.00",
          "state":"RUNNING","job":"{{text}}","stage":"{{text}}","percent":42,"minutesLeft":95,"layer":60,"totalLayers":180,
          "temps":[{"name":"Right nozzle","nowC":219.6,"targetC":220},{"name":"Bed","nowC":55,"targetC":null},{"name":"{{text}}","nowC":"hot","targetC":1}],
-         "lightOn":true,"errorCode":null,"wifiSignal":"-50dBm","camera":true,
-         "ams":[{"unit":1,"name":"AMS"}],"jobs":[{"name":"secret-project.gcode.3mf"}],"nozzles":[{"id":0,"name":"Right nozzle","maxC":350}]}
+         "lightOn":true,"errorCode":null,"wifiSignal":"-50dBm","camera":true,"bedMaxC":120,"chamberMinC":40,"chamberMaxC":65,
+         "fans":[{"id":3,"name":"Exhaust fan","percent":30,"mode":"set"}],"air":{"mode":"cooling","modes":["cooling","heating"],"filter":false},
+         "calibrations":["bedLevelling","vibration"],
+         "ams":[{"unit":2,"name":"AMS 2 Pro","humidityPercent":18,"tempC":44.7,"dryMinutesLeft":1120,"dryTargetC":45,"canDry":true,"dryMinC":45,"dryMaxC":65,"feeds":"right",
+                 "slots":[{"slot":1,"material":"PLA Silk+","color":"#D02727","remainPercent":100,"type":"PLA","filamentId":"GFA00"},{"slot":2,"material":null,"color":null,"remainPercent":null}]}],
+         "jobs":[{"name":"secret-project.gcode.3mf"}],"nozzles":[{"id":0,"name":"Right nozzle","maxC":350}]}
         """;
 
     [Fact]
@@ -238,8 +261,23 @@ public class LinkModuleTests : IDisposable
 
         var p = snap["printer"]!.AsObject();
         Assert.Equal(
-            new[] { "name", "connection", "state", "job", "stage", "percent", "minutesLeft", "layer", "totalLayers", "error", "light", "camera", "temps" },
+            new[]
+            {
+                "name", "connection", "state", "job", "stage", "percent", "minutesLeft", "layer", "totalLayers", "error", "light", "camera", "temps",
+                "nozzles", "bedMaxC", "chamberMinC", "chamberMaxC", "fans", "air", "calibrations", "ams",
+            },
             p.Select(x => x.Key));
+        // What can be set, with the PC's own limits, so the phone shows the same controls.
+        Assert.Equal(350, (double)p["nozzles"]![0]!["maxC"]!);
+        Assert.Equal(120, (double)p["bedMaxC"]!);
+        Assert.Equal(65, (double)p["chamberMaxC"]!);
+        Assert.Equal("set", (string)p["fans"]![0]!["mode"]!);
+        Assert.Equal("cooling", (string)p["air"]!["mode"]!);
+        Assert.Equal(new[] { "bedLevelling", "vibration" }, p["calibrations"]!.AsArray().Select(c => (string)c!));
+        var unit = p["ams"]![0]!;
+        Assert.Equal(new[] { "unit", "name", "humidity", "tempC", "dryMinutesLeft", "dryTargetC", "canDry", "dryMinC", "dryMaxC", "feeds", "slots" }, unit.AsObject().Select(x => x.Key));
+        Assert.Equal("PLA Silk+", (string)unit["slots"]![0]!["material"]!);
+        Assert.Equal(new[] { "slot", "material", "color", "remain" }, unit["slots"]![0]!.AsObject().Select(x => x.Key));   // not the spool's tag id
         Assert.Equal("Bambu Lab H2C", (string)p["name"]!);
         Assert.Equal("RUNNING", (string)p["state"]!);
         Assert.Equal(42, (double)p["percent"]!);

@@ -76,9 +76,11 @@ small relay (a Cloudflare Worker with Durable Objects, run by RigControl's autho
   (`presence.spotifyDisconnect`). Nothing else: fan curves, overclocking, BIOS, drivers and installing are not
   reachable from a phone. Every action shows a notice on the PC.
 - **A 3D printer paired on this PC:** the snapshot then also says what the printer is doing (its name, state, job,
-  progress, time left, temperatures, whether its light is on), and a phone can switch the printer's light, and pause,
-  resume or stop the print that is running. It cannot start a print, heat, move or calibrate the printer, and it is
-  never told the printer's address or access code. If you switch on the camera on the phone's screen, the PC reads
+  progress, time left, temperatures, fans, air mode, filament units and what is loaded in them, whether its light is
+  on), and a phone can use the printer's controls: its light, pause, resume and stop, nozzle, bed and chamber
+  temperatures, fans, air mode and filter, filament drying, homing and calibration. Each one is checked on the PC
+  with the same limits as on the PC's own page. A phone cannot connect or forget a printer, or send and start print
+  files, and it is never told the printer's address or access code. If you switch on the camera on the phone's screen, the PC reads
   the printer's own camera and sends the phone a picture about once a second, sealed like every other message;
   the relay cannot see it and nothing is stored. The camera is only read while the picture is on a screen (the PC's
   page or a linked phone) and stops by itself about 15 seconds after the last picture was asked for.
