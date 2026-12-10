@@ -55,6 +55,8 @@ public static class ModuleCatalog
             ("lighting.gcc", WindowsOnly)),
         Module("capture", "Recording and instant replay", WindowsOnly),
         Module("listen", "Capture card sound", WindowsOnly),
+        // This PC as a Bluetooth speaker for a paired phone, through Windows' own feature (Windows 10 2004 and newer).
+        Module("phoneSpeaker", "Phone speaker", WindowsOnly),
         Module("drivers", "Device drivers", WindowsOnly),
         Module("bios", "BIOS settings", WindowsOnly),
         Module("cpu", "Processor", WindowsOnly),

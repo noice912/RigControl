@@ -438,6 +438,13 @@ The older Nanoleaf calls still work and act on the same paired Nanoleaf: `lighti
 - `listen.listDevices` -> `{ inputs: [{ id, name, captureCard, isDefault }], outputs: [...] }` (connected devices only).
 - WASAPI shared capture -> gain -> look-ahead peak limiter (ceiling 0.98) -> queue capped at 2x latency (oldest dropped) -> WDL resampler when rates differ -> WASAPI shared output. Missing or unplugged devices and default-output changes are retried every 2 s. Nothing is recorded or sent.
 
+
+### phoneSpeaker (new module: this PC as a Bluetooth speaker for a phone, Windows only)
+- `phoneSpeaker.getStatus` -> `{ enabled, state: "off" | "connecting" | "connected" | "waiting", phoneName, outputName, problem, settings: { enabled, phoneId } }`. `outputName` (Windows' default output) is set only while connected; `problem` says why it is waiting. Event `phoneSpeaker.status` carries the same object on every change.
+- `phoneSpeaker.setSettings { enabled?, phoneId? }` -> status, at once; the link is opened by the next check. `phoneId: ""` = automatic (the only paired phone). Settings section `phoneSpeaker` (also keeps the phone's last name).
+- `phoneSpeaker.listPhones` -> `[{ id, name }]`: the sound sources already paired in Windows. Nothing is searched for or paired.
+- Windows' AudioPlaybackConnection (Windows 10 version 2004 and newer): Start lets the phone connect, Open is tried at once and again every 15 s while not connected; a link the phone opens itself counts too. Off closes the link. The sound goes from Windows' Bluetooth to the default output and never through RigControl: nothing is recorded, saved or sent. The phone's id is never logged. Not one of the actions a linked phone may call.
+
 ### nvidia
 - `nvidia.installDriver` -> `{ started, version }`. Downloads only from `*.download.nvidia.com` over https, requires a valid Authenticode signature by NVIDIA Corporation, then starts NVIDIA's installer. Progress event `nvidia.driverDownload { version, receivedMB, totalMB, percent }`. `checkDriverUpdate` gains `canInstall`. When NVIDIA's installer closes, event `nvidia.driverChanged { driverVersion }`; `getInfo` and `checkDriverUpdate` report the version Windows has installed now (WMI), falling back to the one read at start.
 - New curated settings (group "DLSS and RTX"): `dlssOverride`, `dlssPreset`, `dlssRayReconstruction`, `dlssFrameGen`, `smoothMotion`, `rtxHdr`, `rtxHdrProcessing`. Ids from NVIDIA Profile Inspector's CustomSettingNames.xml; each is offered only if the installed driver knows it.

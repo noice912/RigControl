@@ -5,6 +5,7 @@ import { Notice, Segmented, Slider, Switch } from "../components/controls";
 import { ModuleProblem } from "../components/ModuleProblem";
 import { HealthNotice } from "../components/HealthFindings";
 import { CaptureCardSound } from "../components/CaptureCardSound";
+import { PhoneSpeaker } from "../components/PhoneSpeaker";
 import type { CaptureSettings, CaptureStatus } from "../types";
 
 function elapsed(since: string | null, now: number): string {
@@ -108,6 +109,8 @@ export function Capture() {
       ))}
 
       <CaptureCardSound />
+
+      <PhoneSpeaker />
 
       {status && s && (
         <>

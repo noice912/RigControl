@@ -312,6 +312,9 @@ public partial class App : System.Windows.Application
             capture,
             // The capture card's sound on the headphones (Recording page). Off until switched on; nothing is recorded.
             new RigControl.Capture.Listen.ListenModule(new RigControl.Capture.Listen.WasapiListenEngine()),
+            // This PC as a Bluetooth speaker for a paired phone (Recording page), through Windows' own feature. Off until
+            // switched on; only phones already paired in Windows; the sound never passes through RigControl.
+            new RigControl.Capture.PhoneSpeaker.PhoneSpeakerModule(new WindowsPhoneSpeakerEngine()),
             // In-game radio: recognises learned songs (and, if switched on, the station songs by their lyrics) in the
             // capture card's sound for Discord status. Off until switched on. Its speech engine loads only from
             // RigControl's own (admin-only) unpacked native files.

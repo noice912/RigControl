@@ -84,6 +84,15 @@ const listenDevices = {
     { id: "out-tv", name: "LG TV (NVIDIA High Definition Audio)", captureCard: false, isDefault: false },
   ],
 };
+let phoneSpeakerStatus: any = {
+  enabled: false,
+  state: "off",
+  phoneName: null,
+  outputName: null,
+  problem: null,
+  settings: { enabled: false, phoneId: null },
+};
+const phoneSpeakerPhones = [{ id: "phone-1", name: "iPhone" }];
 function refreshListen() {
   const s = listenStatus.settings;
   const input = s.inputId ? listenDevices.inputs.find((d) => d.id === s.inputId) : listenDevices.inputs[0];
@@ -2902,6 +2911,32 @@ export function createMockBackend() {
           listenStatus = { ...listenStatus, settings: next };
           refreshListen();
           return ok(listenStatus);
+        }
+        case "phoneSpeaker.getStatus":
+          return ok(phoneSpeakerStatus);
+        case "phoneSpeaker.listPhones":
+          return ok(phoneSpeakerPhones);
+        case "phoneSpeaker.setSettings": {
+          const next = { ...phoneSpeakerStatus.settings, ...params };
+          if (next.phoneId === "") next.phoneId = null;
+          const phone = phoneSpeakerPhones.find((p) => p.id === next.phoneId) ?? phoneSpeakerPhones[0];
+          phoneSpeakerStatus = {
+            enabled: next.enabled,
+            state: next.enabled ? "connecting" : "off",
+            phoneName: next.enabled ? (phone?.name ?? null) : null,
+            outputName: null,
+            problem: null,
+            settings: next,
+          };
+          if (next.enabled) {
+            // The real link takes a second or two to come up.
+            setTimeout(() => {
+              if (!phoneSpeakerStatus.enabled) return;
+              phoneSpeakerStatus = { ...phoneSpeakerStatus, state: "connected", outputName: "Headphones (Realtek USB Audio)" };
+              emitLater("phoneSpeaker.status", phoneSpeakerStatus);
+            }, 1200);
+          }
+          return ok(phoneSpeakerStatus);
         }
         case "capture.getStatus":
         case "capture.openFolder":

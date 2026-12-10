@@ -361,6 +361,20 @@ export type ListenStatus = {
 export type ListenDevice = { id: string; name: string; captureCard: boolean; isDefault: boolean; switchedOff?: boolean };
 export type ListenDevices = { inputs: ListenDevice[]; outputs: ListenDevice[] };
 
+// ---------- phoneSpeaker (this PC as a Bluetooth speaker for a phone) ----------
+export type PhoneSpeakerStatus = {
+  enabled: boolean;
+  /** "connecting" = first try under way; "waiting" = switched on but not connected, `problem` says why. */
+  state: "off" | "connecting" | "connected" | "waiting";
+  phoneName: string | null;
+  /** Windows' default output, only while connected. */
+  outputName: string | null;
+  problem: string | null;
+  settings: { enabled: boolean; phoneId: string | null };
+};
+
+export type PhoneSpeakerPhone = { id: string; name: string };
+
 // ---------- cooling ----------
 export type CoolingChannel = {
   id: string;
@@ -1089,6 +1103,7 @@ export interface EventMap {
   "lighting.changed": LightingStatus;
   "capture.status": CaptureStatus;
   "listen.status": ListenStatus;
+  "phoneSpeaker.status": PhoneSpeakerStatus;
   "radio.status": RadioStatus;
   "drivers.status": DriversStatus;
   "presence.status": PresenceStatus;
