@@ -12,10 +12,12 @@ public class PhoneSpeakerModuleTests
         public int Attempts;
         /// <summary>What the next attempt answers: null connects, anything else is the reason it failed.</summary>
         public string? Answer;
+        /// <summary>Windows says the try worked, but the link only shows as open a moment later.</summary>
+        public bool OpensLate;
         public string? Connect()
         {
             Attempts++;
-            if (Answer is null) Connected = true;
+            if (Answer is null && !OpensLate) Connected = true;
             return Answer;
         }
         public void Dispose()
@@ -97,6 +99,82 @@ public class PhoneSpeakerModuleTests
         Assert.Equal("connected", m.GetStatus().State);
         Assert.Null(m.GetStatus().Problem);
         Assert.Single(engine.Sessions); // the same link was kept, not opened a second time
+    }
+
+    private sealed class RecordingLog : RigControl.Core.Logging.ILog
+    {
+        public readonly List<string> Warnings = new();
+        public void Info(string message) { }
+        public void Warn(string message, Exception? ex = null) => Warnings.Add(message);
+        public void Error(string message, Exception? ex = null) => Warnings.Add(message);
+        public RigControl.Core.Logging.ILog For(string source) => this;
+    }
+
+    [Fact]
+    public async Task A_try_that_worked_is_not_called_a_failure_while_the_link_is_still_coming_up()
+    {
+        // Seen with a real iPhone: Windows answers "opened", and the link shows as open about 0.15 s later.
+        var dir = Path.Combine(Path.GetTempPath(), "rc-phonespeaker-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var (m, engine, _) = Make();
+            var log = new RecordingLog();
+            await m.StartAsync(new RigControl.Core.Modules.ModuleContext(new RigControl.Core.Modules.EventBus(), log,
+                new RigControl.Core.Settings.SettingsStore(Path.Combine(dir, "settings.json"), RigControl.Core.Logging.NullLog.Instance),
+                new RigControl.Core.Modules.AppEnvironment(dir, dir, false, "1.0.0", "x.exe")), default);
+            m.SetSettings(new PhoneSpeakerModule.SettingsArgs { Enabled = true });
+            engine.Sessions[0].OpensLate = true;
+
+            m.Check();
+            var st = m.GetStatus();
+            Assert.Equal("connecting", st.State);
+            Assert.Null(st.Problem);
+            Assert.Empty(log.Warnings);
+
+            engine.Sessions[0].Connected = true;
+            m.Check();
+            Assert.Equal("connected", m.GetStatus().State);
+            Assert.Equal(1, engine.Sessions[0].Attempts);
+            Assert.Empty(log.Warnings);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch { /* best effort */ }
+        }
+    }
+
+    [Fact]
+    public void A_link_that_still_is_not_open_at_the_next_try_is_a_problem_after_all()
+    {
+        var (m, engine, clock) = Make();
+        m.SetSettings(new PhoneSpeakerModule.SettingsArgs { Enabled = true });
+        engine.Sessions[0].OpensLate = true;
+        m.Check();
+        Assert.Equal("connecting", m.GetStatus().State);
+
+        clock[0] += PhoneSpeakerModule.RetryMs;
+        m.Check();
+        Assert.Equal(2, engine.Sessions[0].Attempts);
+        var st = m.GetStatus();
+        Assert.Equal("waiting", st.State);
+        Assert.Contains("did not open", st.Problem);
+    }
+
+    [Fact]
+    public void A_failure_without_a_reason_is_still_logged_as_a_whole_sentence()
+    {
+        var (m, engine, _) = Make();
+        var log = new RecordingLog();
+        m.StartAsync(new RigControl.Core.Modules.ModuleContext(new RigControl.Core.Modules.EventBus(), log,
+            new RigControl.Core.Settings.SettingsStore(Path.Combine(Path.GetTempPath(), "rc-phonespeaker-" + Guid.NewGuid().ToString("N") + ".json"), RigControl.Core.Logging.NullLog.Instance),
+            new RigControl.Core.Modules.AppEnvironment(Path.GetTempPath(), Path.GetTempPath(), false, "1.0.0", "x.exe")), default).GetAwaiter().GetResult();
+        engine.NextAnswer = "  ";
+        m.SetSettings(new PhoneSpeakerModule.SettingsArgs { Enabled = true });
+        m.Check();
+        Assert.Equal("waiting", m.GetStatus().State);
+        var warning = Assert.Single(log.Warnings);
+        Assert.EndsWith("Windows gave no reason.", warning);
     }
 
     [Fact]

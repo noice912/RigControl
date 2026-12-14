@@ -1568,3 +1568,28 @@ p {
   letter-spacing: 0.08em;
   user-select: all;
 }
+
+/* ---------------------------------------------------------------- phone text log (on the Phone speaker card) */
+
+.phone-log {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.phone-log-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  max-height: 180px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}

@@ -25,13 +25,17 @@ public sealed class SpeechHelperClient : ISpeech
     private bool _disposed;
 
     private readonly string? _cpuMarker;
+    private readonly string _name;
 
     /// <param name="start">Starts the helper with (pipe name, use the processor); false when it couldn't be started.</param>
     /// <param name="cpuMarker">A file noting that the graphics card crashed the speech engine on this PC: while it
     /// exists, the helper always runs on the processor (also after a restart). Null: not remembered.</param>
     /// <param name="preferGpu">Try the graphics card first (false: always the processor).</param>
-    public SpeechHelperClient(Func<string, bool, bool> start, ILog log, string? cpuMarker = null, bool preferGpu = true)
+    /// <param name="name">The feature this helper works for, at the start of its log lines.</param>
+    public SpeechHelperClient(Func<string, bool, bool> start, ILog log, string? cpuMarker = null, bool preferGpu = true,
+        string name = "In-game radio")
     {
+        _name = name;
         _start = start;
         _log = log;
         _cpuMarker = cpuMarker;
@@ -47,7 +51,7 @@ public sealed class SpeechHelperClient : ISpeech
         try
         {
             Store.SafeFolder.WriteFile(_cpuMarker, "The graphics card crashed speech recognition on this PC; it runs on the processor. Delete this file to try the graphics card again."u8.ToArray());
-            _log.Info("In-game radio: speech recognition will use the processor from now on (the graphics card crashed it).");
+            _log.Info(_name + ": speech recognition will use the processor from now on (the graphics card crashed it).");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* not remembered, only this run */ }
     }
@@ -159,7 +163,7 @@ public sealed class SpeechHelperClient : ISpeech
                 throw new IOException(type == SpeechWire.Error ? SpeechWire.ToText(payload) : "The speech helper answered nonsense.");
             Device = SpeechWire.ToText(payload) == "gpu" ? "gpu" : "cpu";
             _pipe = pipe;
-            _log.Info($"In-game radio: speech helper started ({(Device == "gpu" ? "graphics card" : "processor")}).");
+            _log.Info($"{_name}: speech helper started ({(Device == "gpu" ? "graphics card" : "processor")}).");
             return pipe;
         }
         catch (Exception ex) when (ex is not ObjectDisposedException)
@@ -175,7 +179,7 @@ public sealed class SpeechHelperClient : ISpeech
     /// <summary>The helper crashed or failed: drop it; the next start uses the processor.</summary>
     private void Lost(string why)
     {
-        _log.Info("In-game radio: the speech helper stopped (" + why + ").");
+        _log.Info(_name + ": the speech helper stopped (" + why + ").");
         try { _pipe?.Dispose(); } catch (Exception) { /* gone */ }
         _pipe = null;
         UseProcessorFromNowOn();

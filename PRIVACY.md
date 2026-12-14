@@ -39,7 +39,7 @@ issue.
 | **Spotify's image server** (`i.scdn.co`) | While a song read from Spotify is shown on your Discord card | Only the cover's address that Spotify gave. RigControl hands that address to Discord, which loads the picture from there. |
 | **LRCLIB** (`lrclib.net`) for "In-game radio" | Only after you switch on "Recognise the GTA 6 station songs automatically (by their sound and lyrics)" (Games page): once per station song, about three a second, then again only for songs it didn't have (after a day) | The title and first artist of each song on RigControl's built-in station list, to download its lyrics. Nothing about you or what you hear. |
 | **Apple's song search** (`itunes.apple.com`, previews from `*.apple.com` / `*.mzstatic.com`) and, when Apple has no match, **Deezer's** (`api.deezer.com`, previews from `*.dzcdn.net`), for "In-game radio" | With the same switch on: once per station song, about one every 3 seconds, then again only for songs without a preview (after a week) | The title and first artist of each song on the built-in station list, to download its free 30-second preview. RigControl's helper (without administrator rights) turns the preview into audio fingerprints and the sound is thrown away; only the fingerprints are kept. Nothing about you or what you hear. |
-| **Hugging Face** (`huggingface.co` and its download servers) | Once, when you switch that on | Downloads the Whisper speech recognition model (`ggml-base-q5_1.bin`, 60 MB, used on the processor; `ggml-small-q5_1.bin`, 190 MB, only if it runs on the graphics card). RigControl checks it against the size and SHA-256 built into the app before using it. |
+| **Hugging Face** (`huggingface.co` and its download servers) | Once, when you switch that on, or when you switch on "Save a text log of what the phone plays" (Recording page) | Downloads the Whisper speech recognition model (`ggml-base-q5_1.bin`, 60 MB, used on the processor; `ggml-small-q5_1.bin`, 190 MB, only if it runs on the graphics card; the phone text log fetches both when Windows has a graphics driver that can run it). RigControl checks it against the size and SHA-256 built into the app before using it. |
 | **GitHub issues** (`api.github.com`) | Only when you press "Send" on a review | Your star rating, the text you wrote and RigControl's version become a **public** issue on github.com/noice912/RigControl under your GitHub name. Nothing about your PC is added. |
 
 RigControl contacts no site that is not in this table (the iPhone installer's own list is in "Installing the phone
@@ -273,6 +273,14 @@ RigControl does not see or store your password.
   are also turned into words by a speech recognition model running on this PC (graphics card or processor), and the
   words are looked up in the downloaded lyrics. The words are kept in memory only (the last ones are shown on the
   Games page) and are never sent anywhere.
+- A phone's sound played through this PC (Recording page, "Phone speaker"): Windows plays it on your sound output
+  itself, and RigControl does not record it. Only with "Save a text log of what the phone plays" switched on (off
+  until you do), RigControl listens to a copy of what the sound output plays, and only while the phone's own stream
+  is audible; other sound the PC plays at that same moment is part of the copy. Pieces of up to 28 seconds are turned
+  into words by a speech recognition model running on this PC (graphics card or processor), in a helper without
+  administrator rights, which writes the words to a text file in your Documents (see the table below). The sound
+  itself is not kept, the words are never sent anywhere and never go into RigControl's own log; the last five lines
+  are shown on the page from memory.
 - OBS's WebSocket settings, as described above.
 - If the separate RichPresence app was used on this PC: its settings, copied once, and its Discord web sign-in for
   the in-game panel, copied once. Its own folder is never changed.
@@ -324,7 +332,9 @@ Everything is on your PC. Nothing is synced.
 | `%LOCALAPPDATA%\RigControl\presence` | The game library that was found, Discord's public game list, and the secret for the browser extension link |
 | `%LOCALAPPDATA%\RigControl\browser-extension-xxxxxxxx` | The copy of the browser extension made by "Get the browser extension" |
 | `%LOCALAPPDATA%\RigControl\WebView2`, `WebView2-screen`, `discord-web` | Browser profiles: the app's own interface, the cooler screen's web page, and the Discord window |
-| `%LOCALAPPDATA%\RigControl\radio\lyrics.json`, `radio\models\ggml-base-q5_1.bin` (or `ggml-small-q5_1.bin`) | Only once you switch on lyrics recognition: the station songs' lyrics from LRCLIB, and the speech recognition model. Delete them to free the space; they are downloaded again when needed. |
+| `%LOCALAPPDATA%\RigControl\radio\lyrics.json`, `radio\models\ggml-base-q5_1.bin` (or `ggml-small-q5_1.bin`) | Only once you switch on lyrics recognition: the station songs' lyrics from LRCLIB, and the speech recognition model (the phone text log uses the same model files). Delete them to free the space; they are downloaded again when needed. |
+| `Documents\Phone transcripts\YYYY-MM-DD.txt` | Only once you switch on "Save a text log of what the phone plays": the words heard from the phone, one plain text file per day, no time stamps. If your Documents folder is synced (OneDrive, for example), that program uploads the files like any other document. Delete them whenever you like. |
+| `%LOCALAPPDATA%\RigControl\radio\phone-log-on-processor` | Only if the graphics card crashed speech recognition for the phone text log: a note to use the processor from then on. Delete it to try the graphics card again. |
 | `%LOCALAPPDATA%\RigControl\radio\previews.rcfp`, `radio\previews.json` | Only once you switch on that recognition: the station songs' audio fingerprints from their previews (no sound), and which songs had no preview. Delete them to free the space; they are fetched again. |
 | `%LOCALAPPDATA%\RigControl\radio\learned.rcfp` | Only once you name a song for "In-game radio": the learned songs' names and their audio fingerprints (no sound). Rename or forget each one on the Games page, or delete the file. |
 | `%LOCALAPPDATA%\RigControl\drivers` | Driver packages you downloaded |

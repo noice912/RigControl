@@ -94,6 +94,7 @@ public sealed class PhoneSpeakerModule : IAppModule
     private string? _output;
     private bool _wasConnected;
     private bool _trying;
+    private bool _openPending;
     private long? _triedAt;
     private string? _lastLogged;
 
@@ -162,12 +163,24 @@ public sealed class PhoneSpeakerModule : IAppModule
             _trying = false;
             // Switched off or moved to another phone while the try ran: its answer no longer matters.
             if (!ReferenceEquals(_session, toTry)) return;
-            if (!toTry.Connected)
+            if (toTry.Connected)
             {
+                _openPending = false;
+            }
+            else if (why is null && !_openPending)
+            {
+                // Windows can answer "opened" a moment before the link shows as open (about 0.15 s with an iPhone):
+                // the next check sees it. Only when it still isn't open at the next try is that a failure.
+                _openPending = true;
+            }
+            else
+            {
+                _openPending = false;
                 var name = phone?.Name ?? "the phone";
-                _problem = $"Could not connect to \"{name}\": {Sentence(why)} Trying again every {RetryMs / 1000} seconds. " +
+                var reason = Sentence(why ?? "Windows said it connected, but the link did not open");
+                _problem = $"Could not connect to \"{name}\": {reason} Trying again every {RetryMs / 1000} seconds. " +
                            "Check that Bluetooth is on on the phone and that it is near this PC.";
-                Note($"Phone speaker could not connect to \"{name}\": {why}");
+                Note($"Phone speaker could not connect to \"{name}\": {reason}");
             }
             Reconcile();
         }
@@ -245,6 +258,7 @@ public sealed class PhoneSpeakerModule : IAppModule
         var connected = _session!.Connected;
         if (connected)
         {
+            _openPending = false;
             _problem = null;
             try { _output = _engine.DefaultOutputName(); }
             catch { _output = null; }
@@ -309,6 +323,7 @@ public sealed class PhoneSpeakerModule : IAppModule
         _output = null;
         _wasConnected = false;
         _triedAt = null;
+        _openPending = false;
     }
 
     private string State() =>

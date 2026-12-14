@@ -53,21 +53,24 @@ public partial class App : System.Windows.Application
     public MainWindow? Window => _window;
 
     /// <summary>
-    /// "RigControl.exe --speech-helper &lt;pipe&gt; gpu|cpu": runs the speech helper, then exits. It refuses to run with
-    /// administrator rights (the whole point is that the speech engine never does).
+    /// "RigControl.exe --speech-helper &lt;pipe&gt; gpu|cpu [phonelog &lt;language&gt;]": runs the speech helper, then
+    /// exits. It refuses to run with administrator rights (the whole point is that the speech engine never does).
+    /// With "phonelog" it works for the phone text log: spoken words in that language, which it writes to the log in
+    /// the user's Documents itself, so the admin app never writes there.
     /// </summary>
     private void RunSpeechHelper(string[] args)
     {
         var log = _log.For("speech");
-        var i = Array.FindIndex(args, a => string.Equals(a, RigControl.Radio.Speech.SpeechHelperHost.Switch, StringComparison.OrdinalIgnoreCase));
-        if (Environment.IsPrivilegedProcess || i < 0 || i + 2 >= args.Length)
+        var parsed = RigControl.Radio.Speech.SpeechHelperArgs.Parse(args);
+        if (Environment.IsPrivilegedProcess || parsed is null)
         {
-            log.Warn("Speech helper: not started (" + (Environment.IsPrivilegedProcess ? "it has administrator rights" : "missing arguments") + ").");
+            log.Warn("Speech helper: not started (" + (Environment.IsPrivilegedProcess ? "it has administrator rights" : "its arguments are not right") + ").");
             Shutdown(1);
             return;
         }
-        var pipe = args[i + 1];
-        var cpu = string.Equals(args[i + 2], "cpu", StringComparison.OrdinalIgnoreCase);
+        var pipe = parsed.Pipe;
+        var cpu = parsed.Cpu;
+        var phoneLogLanguage = parsed.PhoneLogLanguage;
         // Background work: never compete with games or anything else for the processor.
         try { System.Diagnostics.Process.GetCurrentProcess().PriorityClass = System.Diagnostics.ProcessPriorityClass.BelowNormal; }
         catch (Exception) { /* keep the normal priority */ }
@@ -81,7 +84,12 @@ public partial class App : System.Windows.Application
                 var exePath = Environment.ProcessPath ?? "";
                 var open = exePath.Length == 0 || RigControl.Bundled.FolderGuard.OthersCanChange(exePath);
                 var folders = NativeFolderGuard.CurrentExtractDirs().Concat(open ? [] : new[] { AppContext.BaseDirectory });
-                return RigControl.Radio.Speech.WhisperSpeech.Load(model.LoadVerified(), folders, log, forceCpu: useCpu);
+                RigControl.Radio.Speech.ISpeech speech = RigControl.Radio.Speech.WhisperSpeech.Load(
+                    model.LoadVerified(), folders, log, forceCpu: useCpu, spokenLanguage: phoneLogLanguage);
+                return phoneLogLanguage is null
+                    ? speech
+                    : new RigControl.Radio.PhoneLog.PhoneLogSpeech(speech,
+                        new RigControl.Radio.PhoneLog.PhoneLogWriter(RigControl.Radio.PhoneLog.PhoneLogWriter.DefaultFolder()));
             }, log, CancellationToken.None, RigControl.Radio.Previews.PreviewDecoder.Decode))
             .ContinueWith(t => Dispatcher.BeginInvoke(() => Shutdown(t.IsCompletedSuccessfully ? t.Result : 4)), TaskScheduler.Default);
     }
@@ -285,7 +293,7 @@ public partial class App : System.Windows.Application
         RigControl.Radio.RadioModule.StartSpeechHelper = (pipe, cpu) =>
         {
             if (Environment.ProcessPath is not { } exe) return false;
-            RigControl.Presence.Launcher.StartProgram(exe, $"{RigControl.Radio.Speech.SpeechHelperHost.Switch} {pipe} {(cpu ? "cpu" : "gpu")}");
+            RigControl.Presence.Launcher.StartProgram(exe, RigControl.Radio.Speech.SpeechHelperArgs.CommandLine(pipe, cpu, null));
             return true;
         };
         // 3D printer page: models are sliced by the Bambu Studio installed on this PC. An elevated RigControl hands
@@ -315,6 +323,14 @@ public partial class App : System.Windows.Application
             // This PC as a Bluetooth speaker for a paired phone (Recording page), through Windows' own feature. Off until
             // switched on; only phones already paired in Windows; the sound never passes through RigControl.
             new RigControl.Capture.PhoneSpeaker.PhoneSpeakerModule(new WindowsPhoneSpeakerEngine()),
+            // A saved text log of what the phone plays (Recording page, on the Phone speaker card). Off until switched on.
+            // The words are worked out and written by the speech helper, which runs without administrator rights.
+            RigControl.Radio.PhoneLog.PhoneLogSetup.ForWindows(dataDir, _log.For("phoneLog"), (pipe, cpu, language) =>
+            {
+                if (Environment.ProcessPath is not { } exe) return false;
+                RigControl.Presence.Launcher.StartProgram(exe, RigControl.Radio.Speech.SpeechHelperArgs.CommandLine(pipe, cpu, language));
+                return true;
+            }),
             // In-game radio: recognises learned songs (and, if switched on, the station songs by their lyrics) in the
             // capture card's sound for Discord status. Off until switched on. Its speech engine loads only from
             // RigControl's own (admin-only) unpacked native files.

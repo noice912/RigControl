@@ -25,14 +25,16 @@ public sealed class WhisperSpeech : ISpeech
     private readonly WhisperFactory _factory;
     private readonly WhisperProcessor _processor;
     private readonly SemaphoreSlim _one = new(1, 1);
+    private readonly bool _spoken;
 
     public string Device { get; }
 
-    private WhisperSpeech(WhisperFactory factory, WhisperProcessor processor, string device)
+    private WhisperSpeech(WhisperFactory factory, WhisperProcessor processor, string device, bool spoken)
     {
         _factory = factory;
         _processor = processor;
         Device = device;
+        _spoken = spoken;
     }
 
     private static readonly object LoadGate = new();
@@ -50,7 +52,10 @@ public sealed class WhisperSpeech : ISpeech
     /// folders RigControl's own native files are in (admin-only when installed). The graphics card (Vulkan) is used only
     /// when Windows has a Vulkan driver; otherwise the processor build. Throws when no engine could be loaded.
     /// </summary>
-    public static WhisperSpeech Load(byte[] model, IEnumerable<string> nativeFolders, ILog log, bool forceCpu = false)
+    /// <param name="spokenLanguage">Null: tuned for sung words in any language (the in-game radio). Otherwise tuned for
+    /// people talking, in this Whisper language code, or "auto" to let the model decide (the phone text log).</param>
+    public static WhisperSpeech Load(byte[] model, IEnumerable<string> nativeFolders, ILog log, bool forceCpu = false,
+        string? spokenLanguage = null)
     {
         lock (LoadGate)
         {
@@ -66,9 +71,10 @@ public sealed class WhisperSpeech : ISpeech
                 _onGpu = choice.OnGpu;
             }
             var factory = WhisperFactory.FromBuffer(model, new WhisperFactoryOptions { UseGpu = _onGpu });
-            log.Info("In-game radio: speech recognition runs on the " + (_onGpu ? "graphics card." : "processor."));
-            return _shared = new WhisperSpeech(factory, _onGpu ? Build(factory) : Build(factory, threads: Math.Clamp(Environment.ProcessorCount / 4, 2, 4)),
-                _onGpu ? "gpu" : "cpu");
+            log.Info("Speech recognition runs on the " + (_onGpu ? "graphics card." : "processor."));
+            int? threads = _onGpu ? null : Math.Clamp(Environment.ProcessorCount / 4, 2, 4);
+            var processor = spokenLanguage is null ? Build(factory, threads) : BuildSpoken(factory, spokenLanguage, threads);
+            return _shared = new WhisperSpeech(factory, processor, _onGpu ? "gpu" : "cpu", spoken: spokenLanguage is not null);
         }
     }
 
@@ -107,6 +113,18 @@ public sealed class WhisperSpeech : ISpeech
         return b.Build();
     }
 
+    /// <summary>For people talking: no lyrics prompt, and as many sentences as the piece holds (up to 30 s).</summary>
+    private static WhisperProcessor BuildSpoken(WhisperFactory factory, string language, int? threads)
+    {
+        var b = factory.CreateBuilder().WithNoContext();
+        b = language == "auto" ? b.WithLanguageDetection() : b.WithLanguage(language);
+        if (threads is { } t) b = b.WithThreads(t);
+        return b.Build();
+    }
+
+    /// <summary>Above this, the model itself thinks a stretch held no speech (spoken mode drops it).</summary>
+    private const float NoSpeech = 0.6f;
+
     /// <summary>Any label that still slips through ("[Music]", "(singing)", "*humming*", music notes) is dropped.</summary>
     private static readonly System.Text.RegularExpressions.Regex Labels = new(@"\[[^\]]*\]|\([^\)]*\)|\*[^*]*\*|[♪♫♬]",
         System.Text.RegularExpressions.RegexOptions.CultureInvariant);
@@ -118,7 +136,10 @@ public sealed class WhisperSpeech : ISpeech
         {
             var text = new StringBuilder();
             await foreach (var segment in _processor.ProcessAsync(audio16k, ct).ConfigureAwait(false))
+            {
+                if (_spoken && segment.NoSpeechProbability > NoSpeech) continue;
                 text.Append(segment.Text).Append(' ');
+            }
             return Labels.Replace(text.ToString(), " ").Trim();
         }
         finally

@@ -2,6 +2,7 @@ import { call } from "../bridge";
 import { useAction, useLive, useQuery } from "../hooks";
 import { Notice, Switch } from "./controls";
 import { ModuleProblem } from "./ModuleProblem";
+import { PhoneTextLog } from "./PhoneTextLog";
 import type { PhoneSpeakerPhone, PhoneSpeakerStatus } from "../types";
 
 /** "Phone speaker": this PC plays a paired phone's sound, like a Bluetooth speaker. Module "phoneSpeaker". */
@@ -25,7 +26,7 @@ export function PhoneSpeaker() {
         <div>
           <h2>Phone speaker</h2>
           <div className="sub">
-            Plays your phone's sound through this PC over Bluetooth, like a speaker. Nothing is recorded.
+            Plays your phone's sound through this PC over Bluetooth, like a speaker. The sound is not recorded.
           </div>
         </div>
       </div>
@@ -84,6 +85,7 @@ export function PhoneSpeaker() {
           </div>
         </>
       )}
+      <PhoneTextLog />
     </section>
   );
 }

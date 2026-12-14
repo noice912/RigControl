@@ -93,6 +93,21 @@ let phoneSpeakerStatus: any = {
   settings: { enabled: false, phoneId: null },
 };
 const phoneSpeakerPhones = [{ id: "phone-1", name: "iPhone" }];
+let phoneLogStatus: any = {
+  enabled: false,
+  state: "off",
+  message: null,
+  outputName: null,
+  device: null,
+  folder: "C:\\Users\\You\\Documents\\Phone transcripts",
+  lastLines: [],
+  settings: { enabled: false, language: "en" },
+};
+const phoneLogSample = [
+  "This is what the text log looks like once the phone plays something.",
+  "Each piece of speech is added as it is heard.",
+  "After twenty seconds without speech, the file starts a new paragraph.",
+];
 function refreshListen() {
   const s = listenStatus.settings;
   const input = s.inputId ? listenDevices.inputs.find((d) => d.id === s.inputId) : listenDevices.inputs[0];
@@ -2937,6 +2952,32 @@ export function createMockBackend() {
             }, 1200);
           }
           return ok(phoneSpeakerStatus);
+        }
+        case "phoneLog.getStatus":
+        case "phoneLog.openFolder":
+          return ok(phoneLogStatus);
+        case "phoneLog.setSettings": {
+          const next = { ...phoneLogStatus.settings, ...params };
+          phoneLogStatus = {
+            ...phoneLogStatus,
+            enabled: next.enabled,
+            state: next.enabled ? "waiting" : "off",
+            outputName: next.enabled ? "Headphones (Realtek USB Audio)" : null,
+            device: null,
+            lastLines: next.enabled ? phoneLogStatus.lastLines : [],
+            settings: next,
+          };
+          if (next.enabled && !phoneLogStatus.lastLines.length) {
+            // The phone starts playing, then a line arrives every couple of seconds.
+            phoneLogSample.forEach((line, i) =>
+              setTimeout(() => {
+                if (!phoneLogStatus.enabled) return;
+                phoneLogStatus = { ...phoneLogStatus, state: "listening", device: "gpu", lastLines: [...phoneLogStatus.lastLines, line] };
+                emitLater("phoneLog.status", phoneLogStatus);
+              }, 1500 * (i + 1)),
+            );
+          }
+          return ok(phoneLogStatus);
         }
         case "capture.getStatus":
         case "capture.openFolder":

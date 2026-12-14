@@ -57,6 +57,8 @@ public static class ModuleCatalog
         Module("listen", "Capture card sound", WindowsOnly),
         // This PC as a Bluetooth speaker for a paired phone, through Windows' own feature (Windows 10 2004 and newer).
         Module("phoneSpeaker", "Phone speaker", WindowsOnly),
+        // A saved text log of what a phone plays through this PC (on the Phone speaker card).
+        Module("phoneLog", "Phone text log", WindowsOnly),
         Module("drivers", "Device drivers", WindowsOnly),
         Module("bios", "BIOS settings", WindowsOnly),
         Module("cpu", "Processor", WindowsOnly),

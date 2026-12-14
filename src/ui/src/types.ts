@@ -375,6 +375,26 @@ export type PhoneSpeakerStatus = {
 
 export type PhoneSpeakerPhone = { id: string; name: string };
 
+// ---------- phoneLog (a saved text log of what the phone plays through this PC) ----------
+export type PhoneLogStatus = {
+  enabled: boolean;
+  /**
+   * "preparing" = the speech model is being fetched (`message` says how far); "waiting" = listening, the phone's sound
+   * is not there; "listening" = the phone's sound is there; "problem" = `message` says what (it keeps trying).
+   */
+  state: "off" | "preparing" | "waiting" | "listening" | "problem";
+  message: string | null;
+  /** Windows' default output being listened to. */
+  outputName: string | null;
+  /** Where speech recognition last ran: "gpu" or "cpu". */
+  device: string | null;
+  /** Where the log files are written. */
+  folder: string;
+  /** The newest pieces of text, oldest first. Kept in memory only. */
+  lastLines: string[];
+  settings: { enabled: boolean; language: string };
+};
+
 // ---------- cooling ----------
 export type CoolingChannel = {
   id: string;
@@ -1104,6 +1124,7 @@ export interface EventMap {
   "capture.status": CaptureStatus;
   "listen.status": ListenStatus;
   "phoneSpeaker.status": PhoneSpeakerStatus;
+  "phoneLog.status": PhoneLogStatus;
   "radio.status": RadioStatus;
   "drivers.status": DriversStatus;
   "presence.status": PresenceStatus;

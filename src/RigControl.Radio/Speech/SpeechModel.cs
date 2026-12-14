@@ -74,6 +74,21 @@ public sealed class SpeechModel(HttpClient http, string folder, SpeechModelSpec 
         throw new InvalidDataException("The kept speech model was changed, so it wasn't used. It will be downloaded again.");
     }
 
+    /// <summary>
+    /// True when the kept file is exactly the published model. Read as a stream, so the admin app can check a large
+    /// model without holding it in memory (whoever uses it still loads it through <see cref="LoadVerified"/>).
+    /// </summary>
+    public bool MatchesOnDisk()
+    {
+        if (!IsDownloaded) return false;
+        try
+        {
+            using var file = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.SequentialScan);
+            return string.Equals(Convert.ToHexString(SHA256.HashData(file)), Spec.Sha256, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
     private bool Matches(byte[] bytes) =>
         string.Equals(Convert.ToHexString(SHA256.HashData(bytes)), Spec.Sha256, StringComparison.OrdinalIgnoreCase);
 }
