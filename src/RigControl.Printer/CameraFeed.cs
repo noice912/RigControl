@@ -202,33 +202,42 @@ internal sealed class CameraFeed : IAsyncDisposable
                 jpeg => { lock (_gate) _small = new CameraPicture(jpeg, _now()); });
             using var idle = CancellationTokenSource.CreateLinkedTokenSource(ct);
             var stream = _camera.StreamAsync(address, fingerprint, accessCode, path, decoding.Input, idle.Token);
-            // Whatever way this ends, the camera task's own ending is looked at, so it never ends unobserved.
-            _ = stream.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
-            _log.Info("3D printer: camera view started.");
-            while (true)
+            try
             {
-                var done = await Task.WhenAny(stream, decoding.Ended, Task.Delay(TimeSpan.FromSeconds(1), ct)).ConfigureAwait(false);
-                if (done == stream)
+                _log.Info("3D printer: camera view started.");
+                while (true)
                 {
-                    await stream.ConfigureAwait(false);
-                    throw new CameraException("The printer's camera stopped sending.");
+                    var done = await Task.WhenAny(stream, decoding.Ended, Task.Delay(TimeSpan.FromSeconds(1), ct)).ConfigureAwait(false);
+                    if (done == stream)
+                    {
+                        await stream.ConfigureAwait(false);
+                        throw new CameraException("The printer's camera stopped sending.");
+                    }
+                    if (done == decoding.Ended)
+                    {
+                        idle.Cancel();
+                        try { await stream.ConfigureAwait(false); } catch (Exception ex) when (ex is OperationCanceledException or CameraException or IOException or ObjectDisposedException) { /* ended with the decoder */ }
+                        throw new CameraException("The video decoder stopped. The camera view starts again by itself.");
+                    }
+                    ct.ThrowIfCancellationRequested();
+                    bool unwanted;
+                    lock (_gate) unwanted = _now() - _wanted > IdleStop;
+                    if (unwanted)
+                    {
+                        idle.Cancel();
+                        try { await stream.ConfigureAwait(false); } catch (Exception ex) when (ex is OperationCanceledException or CameraException or IOException or ObjectDisposedException) { /* stopped on purpose */ }
+                        _log.Info("3D printer: camera view stopped (nobody is looking).");
+                        return;
+                    }
                 }
-                if (done == decoding.Ended)
-                {
-                    idle.Cancel();
-                    try { await stream.ConfigureAwait(false); } catch (Exception ex) when (ex is OperationCanceledException or CameraException or IOException or ObjectDisposedException) { /* ended with the decoder */ }
-                    throw new CameraException("The video decoder stopped. The camera view starts again by itself.");
-                }
-                ct.ThrowIfCancellationRequested();
-                bool unwanted;
-                lock (_gate) unwanted = _now() - _wanted > IdleStop;
-                if (unwanted)
-                {
-                    idle.Cancel();
-                    try { await stream.ConfigureAwait(false); } catch (Exception ex) when (ex is OperationCanceledException or CameraException or IOException or ObjectDisposedException) { /* stopped on purpose */ }
-                    _log.Info("3D printer: camera view stopped (nobody is looking).");
-                    return;
-                }
+            }
+            finally
+            {
+                // Whatever way the view ends (stopped from outside too), the camera is told to stop and this waits
+                // until it has let go of the printer: "stopped" means its connection is closed, and nothing is still
+                // writing into the decoder when that is closed next. Its own failure was already reported above.
+                idle.Cancel();
+                try { await stream.ConfigureAwait(false); } catch (Exception) { /* ended, one way or the other */ }
             }
         }
         catch (OperationCanceledException)

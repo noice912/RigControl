@@ -15,6 +15,8 @@ internal sealed class FakeCamera : IPrinterCamera
     public List<(IPAddress Address, string Fingerprint, string Code, string Path)> Calls { get; } = new();
     public Exception? Fail { get; set; }
     public int Running;
+    /// <summary>How long the camera takes to close its connection once it is told to stop.</summary>
+    public TimeSpan ClosesAfter { get; set; }
 
     public async Task StreamAsync(IPAddress address, string expectedFingerprint, string accessCode, string path, Stream video, CancellationToken ct)
     {
@@ -31,6 +33,7 @@ internal sealed class FakeCamera : IPrinterCamera
         }
         finally
         {
+            if (ClosesAfter > TimeSpan.Zero) await Task.Delay(ClosesAfter);
             Interlocked.Decrement(ref Running);
         }
     }
@@ -455,6 +458,20 @@ public sealed class CameraFeedTests : IDisposable
         await feed.StopAsync();
 
         Assert.False(feed.Running);
+        Assert.Equal(0, Volatile.Read(ref _camera.Running));
+    }
+
+    [Fact]
+    public async Task Stopping_waits_until_the_camera_has_let_go_of_the_printer()
+    {
+        // Closing the camera's connection takes a moment (longer on a slow or busy PC). "Stopped" must mean it is closed.
+        _camera.ClosesAfter = TimeSpan.FromMilliseconds(300);
+        var feed = Feed();
+        Ask(feed, false, out _);
+        await Eventually(() => Volatile.Read(ref _camera.Running) == 1);
+
+        await feed.StopAsync();
+
         Assert.Equal(0, Volatile.Read(ref _camera.Running));
     }
 

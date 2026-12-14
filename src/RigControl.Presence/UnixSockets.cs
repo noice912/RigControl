@@ -213,8 +213,8 @@ public sealed class UnixSocketTransport : IDiscordTransport
             catch (Exception ex)
             {
                 try { s?.Dispose(); } catch { /* ignore */ }
-                // Nobody is listening: an old file. It is left alone until Discord makes it anew.
-                if (ex.GetBaseException() is SocketException { SocketErrorCode: SocketError.ConnectionRefused })
+                // Nobody is listening: an old file, or not a socket at all. It is left alone until Discord makes it anew.
+                if (ex.GetBaseException() is SocketException se && NobodyThere(se.SocketErrorCode))
                 {
                     lock (_gate) _dead[path] = (_files.Made(path), _now());
                 }
@@ -222,6 +222,15 @@ public sealed class UnixSocketTransport : IDiscordTransport
         }
         return null;
     }
+
+    /// <summary>
+    /// True when a refused connection means "nobody listens on this file as it is". Systems word that differently
+    /// ("refused" for an old socket file; "not a socket" or "invalid" for something else with the name), so every
+    /// answer counts except the few that mean Discord, or this PC, is only busy right now.
+    /// </summary>
+    internal static bool NobodyThere(SocketError answer) => answer is not (SocketError.TimedOut or SocketError.WouldBlock
+        or SocketError.TryAgain or SocketError.Interrupted or SocketError.InProgress or SocketError.AlreadyInProgress
+        or SocketError.NoBufferSpaceAvailable or SocketError.TooManyOpenSockets);
 
     /// <summary>The sockets with this number that exist and passed the check, in the order of the folders.</summary>
     internal List<string> Usable(int index, bool skipDead)

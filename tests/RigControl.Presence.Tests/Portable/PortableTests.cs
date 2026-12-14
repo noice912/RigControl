@@ -519,8 +519,8 @@ public class UnixSocketTests : IDisposable
         var now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         var old = new SocketDiscord(path);
         old.Stop(removeFile: false);
-        // Linux and macOS leave the socket file behind. Windows takes it away with the listener, so a plain file
-        // stands in for it there: nobody listens on that either.
+        // Where the socket file goes away with the listener (seen on Windows), a plain file stands in for it:
+        // nobody listens on that either.
         if (!File.Exists(path)) File.WriteAllBytes(path, Array.Empty<byte>());
         var t = Transport(() => now);
         var client = new DiscordClient(t, () => now);
@@ -542,6 +542,55 @@ public class UnixSocketTests : IDisposable
         Assert.Equal(new[] { 0 }, t.List());
         using var c = client.Open(TestIds.Game);
         Assert.True(c.Connect());
+    }
+
+    /// <summary>Like <see cref="TempFiles"/>, but a folder counts as "there" too.</summary>
+    private sealed class AnythingThere : ISocketFiles
+    {
+        public bool Exists(string path) => File.Exists(path) || Directory.Exists(path);
+        public string? WhyNotPrivate(string folder) => null;
+        public bool IsLink(string path) => false;
+        public string? LinkTarget(string path) => null;
+        public DateTime? Made(string path)
+        {
+            try { return Directory.GetLastWriteTimeUtc(path); }
+            catch { return null; }
+        }
+    }
+
+    [Fact]
+    public void Something_with_the_sockets_name_that_cannot_be_connected_to_is_left_alone_too()
+    {
+        // Systems answer differently for a name nobody listens on: "refused" is only one of the answers (a folder
+        // gets "invalid" on Windows; a plain file gets "not a socket" on a Mac). Whatever the answer, it is not
+        // asked again at every look.
+        var path = _dir + "/discord-ipc-0";
+        Directory.CreateDirectory(path);
+        var now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var t = new UnixSocketTransport(new[] { new SocketFolder(_dir, _dir) }, new AnythingThere(), () => now);
+
+        Assert.Equal(new[] { 0 }, t.List());
+        Assert.Null(t.Open(0));
+        Assert.Empty(t.List());
+
+        now = now.AddMinutes(6);
+        Assert.Equal(new[] { 0 }, t.List());
+    }
+
+    [Theory]
+    [InlineData(System.Net.Sockets.SocketError.ConnectionRefused, true)]
+    [InlineData(System.Net.Sockets.SocketError.NotSocket, true)]
+    [InlineData(System.Net.Sockets.SocketError.InvalidArgument, true)]
+    [InlineData(System.Net.Sockets.SocketError.ProtocolType, true)]
+    [InlineData(System.Net.Sockets.SocketError.AccessDenied, true)]
+    [InlineData(System.Net.Sockets.SocketError.TimedOut, false)]
+    [InlineData(System.Net.Sockets.SocketError.WouldBlock, false)]
+    [InlineData(System.Net.Sockets.SocketError.TryAgain, false)]
+    [InlineData(System.Net.Sockets.SocketError.Interrupted, false)]
+    [InlineData(System.Net.Sockets.SocketError.InProgress, false)]
+    public void Only_an_answer_that_means_busy_right_now_keeps_a_socket_in_the_list(System.Net.Sockets.SocketError answer, bool leftAlone)
+    {
+        Assert.Equal(leftAlone, UnixSocketTransport.NobodyThere(answer));
     }
 
     [Fact]
