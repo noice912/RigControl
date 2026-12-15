@@ -544,6 +544,8 @@ export type PresenceStatus = {
     showLyrics: boolean;
     showAlbumArt: boolean;
     showCurrentApp: boolean;
+    /** While a Claude Code session is open the app card says Claude (model, session name, tokens in context). */
+    showClaude: boolean;
     officialToDiscord: boolean;
     officialDelayMinutes: number;
     genshinUid: string;

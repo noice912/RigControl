@@ -256,6 +256,10 @@ RigControl does not see or store your password.
 - Installed games: the library folders of Steam, Epic, GOG and other launchers, and folders you add.
 - What Windows' media controls report as playing (song, artist, player), for the music card and the in-game panel.
 - The title of the window in front, only if you turned "current app" on.
+- Claude Code's own session files in your user folder (`.claude\sessions` and the end of the open session's record
+  under `.claude\projects`), only if you turned the Claude card on. Taken from them: the session's name, whether it
+  is working, the model's name and its token numbers. Those four go on your Discord card. Nothing that was said in
+  a session is kept, shown or logged, the folder a session works in is not shown, and Claude's sign-in is never read.
 - A fixed list of Windows settings (for example Fast Startup, Game Bar recording, Memory Integrity), read-only, for
   the Health page.
 - The screen or a capture card picture, shrunk to a tiny grid of colours, only while lights follow the screen. The

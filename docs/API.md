@@ -514,6 +514,17 @@ The app card names a well-known running program from a short fixed list (process
 `unavailable` and a message that starts with `Not available on this system`. There is no game list, no music or
 watching card and no browser extension link there.
 
+### presence (Claude card)
+- Setting `showClaude: boolean` in `presence.getStatus().settings` and `presence.setSettings` (off by default).
+- While it is on and a Claude Code session is open on this PC (working, or used in the last 5 minutes), the app
+  card says Claude instead of the app in front, and a watching card stays away: `name` "Claude", `details`
+  "<model> · working|idle", `state` `Session "<name>" · <n>k tokens in context`, timer from the session's start. A
+  working session comes before an idle one, then the one used last. `app` in the status is then "Claude".
+- Read from `~/.claude/sessions/*.json` and the last 512 KB of `~/.claude/projects/*/<sessionId>.jsonl`; read only,
+  links not followed, nothing of a session's text kept. The plan's usage limits are not shown (that would need
+  Claude's sign-in, which is never read). It uses the `app` card's Discord id: without that id nothing is shown.
+- Works without the app card's own switch (`showCurrentApp`); with that off, nothing is shown once the session ends.
+
 ### presence (Discord attach)
 The status card attaches to the Discord desktop app of the Windows user RigControl runs for; another user's or
 session's Discord is never used and no stored Discord login is read.

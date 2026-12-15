@@ -56,6 +56,7 @@ public sealed class PresenceEngine
 
     private readonly IDiscordClient _discord;
     private readonly IPresenceInputs _inputs;
+    private readonly Func<ClaudeNow?> _claude;
     private readonly ILog _log;
     private readonly MusicExtras _extras;
     private readonly GenshinSource _genshin;
@@ -99,6 +100,8 @@ public sealed class PresenceEngine
     private string? _appPendProc;
     private DateTime _appPendSince = DateTime.MinValue;
     private DateTime? _lastValidApp;
+    private long _claudeUpMs;
+    private bool _claudeFailed;
     /// <summary>The Discord account the cards are on now (null while nothing is attached).</summary>
     private DiscordUser? _attached;
     /// <summary>The last account ever attached to, kept while Discord is closed so a different one is noticed.</summary>
@@ -108,8 +111,10 @@ public sealed class PresenceEngine
 
     public PresenceEngine(IDiscordClient discord, IPresenceInputs inputs, ILog log, HttpClient http, Func<DateTime>? now = null,
         Func<string, ExtReport?>? extensionReport = null, Func<AppIds>? ids = null,
-        Func<SpotifyNow?>? spotify = null, Func<MusicNow?>? phoneMusic = null, Func<MusicNow?>? radioMusic = null)
+        Func<SpotifyNow?>? spotify = null, Func<MusicNow?>? phoneMusic = null, Func<MusicNow?>? radioMusic = null,
+        Func<ClaudeNow?>? claude = null)
     {
+        _claude = claude ?? (() => null);
         _radio = radioMusic ?? (() => null);
         _spotify = spotify ?? (() => null);
         _phone = phoneMusic ?? (() => null);
@@ -244,11 +249,25 @@ public sealed class PresenceEngine
 
         await UpdateGamesAsync(s, ids, running, ct).ConfigureAwait(false);
         var (music, line, musicSource) = await UpdateMusicAsync(s, ids, ct).ConfigureAwait(false);
-        var watching = await UpdateWatchingAsync(s, ids, ct).ConfigureAwait(false);
+        // An open Claude Code session comes before every other app: it takes the app card, and a show's card stays away.
+        var claude = ClaudeToShow(s, ids);
+        string? watching = null;
         string? app = null;
-        // While something is being watched the app card stays away (it would just say "Microsoft Edge").
-        if (watching is null) app = UpdateApp(s, ids, gameExes);
-        else if (_app is not null && !ReferenceEquals(_watch, _app)) Clear(_app);
+        if (claude is not null)
+        {
+            _watchKey = null;
+            // A video site that borrowed the app card just hands it over; a service's own card is taken down.
+            if (ReferenceEquals(_watch, _app)) _watch = null;
+            else ReleaseWatch();
+            app = UpdateClaude(claude, ids.App!);
+        }
+        else
+        {
+            watching = await UpdateWatchingAsync(s, ids, ct).ConfigureAwait(false);
+            // While something is being watched the app card stays away (it would just say "Microsoft Edge").
+            if (watching is null) app = UpdateApp(s, ids, gameExes);
+            else if (_app is not null && !ReferenceEquals(_watch, _app)) Clear(_app);
+        }
         var (customShown, skipped) = UpdateCustom(s, ids);
         // Anything that was waiting for a free place and is still the newest state goes out now if it can.
         Flush();
@@ -600,6 +619,52 @@ public sealed class PresenceEngine
             return _app.Id[4..];
         Clear(_app);
         return null;
+    }
+
+    // ---------------------------------------------------------------- card 3b: Claude (takes the app card's place)
+
+    /// <summary>The Claude Code session to show, or null: switched off, no id for the app card, or no session open.</summary>
+    private ClaudeNow? ClaudeToShow(PresenceSettings s, AppIds ids)
+    {
+        if (!s.ShowClaude || ids.App is null) return null;
+        try
+        {
+            var c = _claude();
+            _claudeFailed = false;
+            return c;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Another program's files: whatever is wrong with them only means no Claude card. Said once, without their contents.
+            if (!_claudeFailed) _log.Warn($"Claude's session files could not be read ({ex.GetType().Name}). The Claude card is left out.");
+            _claudeFailed = true;
+            return null;
+        }
+    }
+
+    private string? UpdateClaude(ClaudeNow c, string appId)
+    {
+        _app ??= NewCard(appId, "app");
+        if (!Connect(_app)) return null;
+        var (details, state) = ClaudeCard.Lines(c);
+        var id = $"claude|{details}|{state}";
+        if (_app.Id?.StartsWith("claude|", StringComparison.Ordinal) != true)
+        {
+            _claudeUpMs = NowMs;
+            // The session's name stays out of the log.
+            _log.Info("Discord status: Claude");
+        }
+        var changed = _app.Id != id;
+        if (changed || (_now() - _app.SentUtc).TotalSeconds >= 20)
+        {
+            // The timer counts from when the session was opened; a time that can't be right is replaced by the card's own.
+            var start = c.StartedMs > 0 && c.StartedMs <= NowMs ? c.StartedMs : _claudeUpMs;
+            var a = new JsonObject { ["type"] = 0, ["name"] = ClaudeCard.Name, ["details"] = Ellipsis(details), ["timestamps"] = new JsonObject { ["start"] = start } };
+            if (state is { Length: >= 2 }) a["state"] = Ellipsis(state);
+            a["assets"] = new JsonObject { ["large_image"] = ClaudeCard.Icon, ["large_text"] = ClaudeCard.Name };
+            Push(_app, a, id, keepAlive: !changed);
+        }
+        return ClaudeCard.Name;
     }
 
     // ---------------------------------------------------------------- card 3a: watching (takes the app card's place)

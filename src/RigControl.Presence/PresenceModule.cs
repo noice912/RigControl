@@ -13,7 +13,8 @@ public sealed record PresenceMusicDto(string Player, string Title, string Artist
 
 public sealed record PresenceSettingsDto(bool ShowMusic, bool ShowSpotify, bool ShowLyrics, bool ShowAlbumArt, bool ShowCurrentApp,
     bool OfficialToDiscord, double OfficialDelayMinutes, string GenshinUid, IReadOnlyList<string> ExtraFolders,
-    bool ShowWatching, bool ShowWatchTitle, bool ShowWatchPoster, bool ShowWatchCasual, IReadOnlyList<CustomStatus> CustomStatuses, string CustomMode);
+    bool ShowWatching, bool ShowWatchTitle, bool ShowWatchPoster, bool ShowWatchCasual, IReadOnlyList<CustomStatus> CustomStatuses, string CustomMode,
+    bool ShowClaude = false);
 
 /// <summary>The Discord account the status shows on: Discord's user id and the name it shows.</summary>
 public sealed record PresenceAttachedDto(string Id, string Name);
@@ -123,6 +124,9 @@ public sealed class PresenceModule : IAppModule, IModuleCapabilities
     /// <summary>The client for Spotify's Web API (tests pass a fake handler). Left alone: a dedicated client, no redirects.</summary>
     public HttpClient? SpotifyHttp { get; init; }
 
+    /// <summary>Where the open Claude Code session is read from (tests give their own). Only asked while its switch is on.</summary>
+    public Func<ClaudeNow?>? Claude { get; init; }
+
     /// <summary>The parts that are not the same on every system (game list, launcher, browser extension link).</summary>
     public PresenceParts Parts { get; init; } = PresenceParts.ForThisBuild();
 
@@ -198,7 +202,7 @@ public sealed class PresenceModule : IAppModule, IModuleCapabilities
             var spotify = _spotify = new SpotifyWebSource(SpotifyHttp ?? SpotifyWebSource.CreateHttp(), _log, SpotifyTokenChanged);
             LoadSpotify();
             _engine = new PresenceEngine(_discord, _inputs, _log, _http, extensionReport: bridge is null ? null : bridge.Get, ids: () => _ids,
-                spotify: spotify.Get, phoneMusic: _phone.Get, radioMusic: _radio.Get);
+                spotify: spotify.Get, phoneMusic: _phone.Get, radioMusic: _radio.Get, claude: Claude ?? ClaudeSource.ForThisUser().Get);
             _cts = new CancellationTokenSource();
         }
         _status = new ModuleStatus(ModuleState.Ready);
@@ -431,7 +435,7 @@ public sealed class PresenceModule : IAppModule, IModuleCapabilities
                 on ? now?.LyricLine : null, on ? now?.App : null, _scanning, _scannedAt?.ToString("o"), games,
                 new PresenceSettingsDto(s.ShowMusic, s.ShowSpotify, s.ShowLyrics, s.ShowAlbumArt, s.ShowCurrentApp, s.OfficialToDiscord,
                     s.OfficialDelayMinutes, s.GenshinUid, s.ExtraFolders, s.ShowWatching, s.ShowWatchTitle, s.ShowWatchPoster,
-                    s.ShowWatchCasual, s.CustomStatuses, s.CustomMode),
+                    s.ShowWatchCasual, s.CustomStatuses, s.CustomMode, s.ShowClaude),
                 s.ImportedFromRichPresence?.ToString("o"),
                 on ? now?.Watching : null, on ? now?.CustomShown ?? 0 : 0, on ? now?.CustomSkipped : null,
                 on ? now?.CustomErrors : null, _bridge?.Listening ?? false,
@@ -604,6 +608,7 @@ public sealed class PresenceModule : IAppModule, IModuleCapabilities
             if (a.ShowLyrics is { } sl) s.ShowLyrics = sl;
             if (a.ShowAlbumArt is { } sa) s.ShowAlbumArt = sa;
             if (a.ShowCurrentApp is { } sc) s.ShowCurrentApp = sc;
+            if (a.ShowClaude is { } scl) s.ShowClaude = scl;
             if (a.OfficialToDiscord is { } od) s.OfficialToDiscord = od;
             if (a.ShowWatching is { } sw) s.ShowWatching = sw;
             if (a.ShowWatchTitle is { } swt) s.ShowWatchTitle = swt;
@@ -800,6 +805,7 @@ public sealed class PresenceModule : IAppModule, IModuleCapabilities
         public bool? ShowLyrics { get; set; }
         public bool? ShowAlbumArt { get; set; }
         public bool? ShowCurrentApp { get; set; }
+        public bool? ShowClaude { get; set; }
         public bool? OfficialToDiscord { get; set; }
         public double? OfficialDelayMinutes { get; set; }
         public string? GenshinUid { get; set; }

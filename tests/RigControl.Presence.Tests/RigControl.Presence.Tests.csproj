@@ -18,6 +18,7 @@
     <Compile Remove="MultiUserTests.cs" />
     <Compile Remove="PresenceTests.cs" />
     <Compile Remove="MusicSourcesTests.cs" />
+    <Compile Remove="ClaudeEngineTests.cs" />
   </ItemGroup>
 
   <ItemGroup>

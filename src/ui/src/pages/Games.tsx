@@ -202,6 +202,12 @@ export function Games() {
               onChange={(v) => void save({ showCurrentApp: v })}
               label={notWindows ? "A well-known program I have open (its name only, never a window title)" : "The app I'm using, with its window or tab title"}
             />
+            <Switch
+              checked={s.settings.showClaude}
+              disabled={busy !== null}
+              onChange={(v) => void save({ showClaude: v })}
+              label="Claude Code while a session is open: its model, the session's name and how full it is. It comes before every other app"
+            />
             {hasWatching && (
               <Switch checked={s.settings.showWatching} disabled={busy !== null} onChange={(v) => void save({ showWatching: v })} label="What I'm watching (Netflix, Hulu, Disney+, Prime Video, Max, Crunchyroll, Paramount+, Peacock, Apple TV+, Plex)" />
             )}

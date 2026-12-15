@@ -16,6 +16,11 @@ public sealed class PresenceSettings
     public bool ShowAlbumArt { get; set; } = true;
     /// <summary>The app in front, with its window or tab title. Off unless the user turns it on: titles can be private.</summary>
     public bool ShowCurrentApp { get; set; }
+    /// <summary>
+    /// While a Claude Code session is open on this PC, the current-app card says Claude instead: the model, whether it
+    /// is working, the session's name and how full it is. Off unless the user turns it on: a session's name can be private.
+    /// </summary>
+    public bool ShowClaude { get; set; }
     public List<string> DisabledGames { get; set; } = new();
     public List<string> ExtraFolders { get; set; } = new();
     public List<CustomGame> CustomGames { get; set; } = new();

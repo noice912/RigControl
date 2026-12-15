@@ -2535,6 +2535,7 @@ export function createMockBackend() {
               showLyrics: true,
               showAlbumArt: true,
               showCurrentApp: false,
+              showClaude: false,
               officialToDiscord: true,
               officialDelayMinutes: 2,
               genshinUid: "",
