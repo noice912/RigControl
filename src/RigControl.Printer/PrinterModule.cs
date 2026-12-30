@@ -418,7 +418,7 @@ public sealed class PrinterModule : IAppModule
 
     // ---------- slicing a model ----------
 
-    private const string NoSlicer = BambuSlicer.NotInstalled;
+    private static string NoSlicer => BambuSlicer.NoSlicer;
 
     /// <summary>
     /// Slices a model (.stl, .obj, .step) for the paired printer and one loaded spool, with the Bambu Studio that

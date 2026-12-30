@@ -516,15 +516,15 @@ public class DesktopSessionTests
 public class ProgramTests
 {
     [Fact]
-    public void The_app_carries_lighting_and_Discord_status_and_both_are_in_the_catalogue_for_Linux_and_macOS()
+    public void The_app_carries_its_modules_and_the_catalogue_has_them_for_the_right_systems()
     {
         var names = Program.Makers().Select(m => m.Key).ToList();
-        Assert.Equal(new[] { "lighting", "presence" }, names);
+        Assert.Equal(new[] { "lighting", "presence", "printer" }, names);
         foreach (var name in names)
         {
             var entry = ModuleCatalog.Find(name);
             Assert.NotNull(entry);
-            Assert.True(entry!.AvailableOn(HostPlatform.Linux));
+            Assert.Equal(name != "printer", entry!.AvailableOn(HostPlatform.Linux));
             Assert.True(entry.AvailableOn(HostPlatform.MacOS));
         }
     }

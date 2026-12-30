@@ -62,7 +62,7 @@ internal static class SliceWork
         var work = SliceFolder.Create(dataDirectory, request.WorkName);
         try
         {
-            if (exe is null) throw new SlicerException(BambuSlicer.NotInstalled);
+            if (exe is null) throw new SlicerException(BambuSlicer.NoSlicer);
             var root = BambuSlicer.ProfilesRoot(exe);
             var machineName = request.Product + " 0.4 nozzle";
             var machine = SlicerProfiles.Flatten(root, "machine", machineName);

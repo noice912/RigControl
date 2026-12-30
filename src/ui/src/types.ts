@@ -1120,6 +1120,7 @@ export interface EventMap {
   "dev.status": DevStatus;
   "dev.publish": { step: string | null };
   "app.modulesChanged": ModuleInfo[];
+  "app.goTo": { route: string };
   "sensors.snapshot": SensorSnapshot;
   "cooling.status": CoolingStatus;
   "lighting.changed": LightingStatus;

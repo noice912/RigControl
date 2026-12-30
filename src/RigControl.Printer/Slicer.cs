@@ -239,6 +239,13 @@ internal static class BambuSlicer
 {
     public const string DisplayName = "Bambu Studio";
 
+    /// <summary>Why nothing can be sliced here, in words for the user.</summary>
+    public static string NoSlicer => OperatingSystem.IsMacOS() ? NotOnMac : NotInstalled;
+
+    /// <summary>Slicing was only ever tried with the Windows program; its Mac version keeps its files elsewhere.</summary>
+    public const string NotOnMac =
+        "RigControl cannot slice models on a Mac yet. Slice the model in Bambu Studio (Export plate sliced file), then choose the sliced file here.";
+
     public const string NotInstalled =
         "Bambu Studio is not installed in Program Files on this PC. RigControl uses it to slice models. Install it from bambulab.com, or slice the model yourself and choose the sliced file.";
     public static readonly string[] ModelExtensions = { ".stl", ".obj", ".step", ".stp" };
@@ -254,6 +261,7 @@ internal static class BambuSlicer
 
     public static string? FindExe()
     {
+        if (!OperatingSystem.IsWindows()) return null;
         var programs = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         if (string.IsNullOrEmpty(programs)) return null;
         var exe = Path.Combine(programs, "Bambu Studio", "bambu-studio.exe");

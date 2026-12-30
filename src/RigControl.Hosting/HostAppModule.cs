@@ -12,6 +12,13 @@ public interface IHostShell
 
     /// <summary>Closes RigControl in order (modules first). Returns at once.</summary>
     void RequestExit();
+
+    /// <summary>
+    /// Shows the system's "choose a file" window and returns the chosen file, or null when it was closed without a
+    /// choice. Only called when <see cref="Features"/> has <see cref="HostCapabilities.FilePicker"/>.
+    /// </summary>
+    /// <param name="filter">What may be chosen, in the form the page uses for Windows ("Models (*.stl)|*.stl").</param>
+    string? PickFile(string? title, string? filter) => throw ModuleAvailability.Error();
 }
 
 /// <summary>
@@ -49,6 +56,7 @@ public sealed class HostAppModule : IRpcModule
             // The UI tells the host on every page change which native view to show; here there is none.
             "setNativeView" => new { view = (string?)null },
             "getAudioStatus" => new { state = "unavailable", message = ModuleAvailability.Message("the Audio section works on Windows only.") },
+            "pickFile" when _shell.Features.Contains(HostCapabilities.FilePicker) => PickFile(RpcArgs.Optional<PickFileArgs>(args)),
             "restartAsAdmin" or "pickFile" or "pickFolder" or "getBundled" or "uninstallOldApp" or "restartPc" or "cancelRestartPc"
                 or "getFirstRun" or "installHelpers" or "completeFirstRun" or "getLicences"
                 => throw ModuleAvailability.Error(),
@@ -127,6 +135,8 @@ public sealed class HostAppModule : IRpcModule
         return new { opened = true };
     }
 
+    private object PickFile(PickFileArgs a) => new { path = _shell.PickFile(a.Title, a.Filter) };
+
     private object Quit()
     {
         _shell.RequestExit();
@@ -144,6 +154,12 @@ public sealed class HostAppModule : IRpcModule
     private sealed class OpenExternalArgs
     {
         public string? Url { get; set; }
+    }
+
+    private sealed class PickFileArgs
+    {
+        public string? Title { get; set; }
+        public string? Filter { get; set; }
     }
 
     private sealed class GetLogsArgs

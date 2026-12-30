@@ -570,7 +570,7 @@ public sealed class PrinterSliceTests : IDisposable
         // And without Bambu Studio the note says so.
         var none = request with { WorkName = new string('1', 32), Type = "PLA" };
         await SliceWork.RunAsync(none, _dir, null, _slicer, CancellationToken.None);
-        Assert.Contains("not installed", SliceWork.ReadDone(SliceFolder.PathOf(_dir, none.WorkName)).Error);
+        Assert.Contains(OperatingSystem.IsMacOS() ? "on a Mac yet" : "not installed", SliceWork.ReadDone(SliceFolder.PathOf(_dir, none.WorkName)).Error);
     }
 
     private sealed class BrokenSlicer : ISlicerRunner

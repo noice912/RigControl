@@ -185,9 +185,9 @@ public class ModuleCatalogTests
     }
 
     [Theory]
-    [InlineData(HostPlatform.Linux)]
-    [InlineData(HostPlatform.MacOS)]
-    public void On_Linux_and_macOS_only_lights_and_Discord_are_real(HostPlatform platform)
+    [InlineData(HostPlatform.Linux, new[] { "lighting", "presence" })]
+    [InlineData(HostPlatform.MacOS, new[] { "lighting", "presence", "printer" })]
+    public void On_Linux_and_macOS_only_the_modules_with_a_version_there_are_real(HostPlatform platform, string[] real)
     {
         var made = new List<string>();
         // The host offers a maker for everything; only the ones with a version for this system may be called.
@@ -196,8 +196,8 @@ public class ModuleCatalogTests
         var modules = ModuleCatalog.Build(platform, makers);
 
         Assert.Equal(ModuleCatalog.All.Select(m => m.Name), modules.Select(m => m.Name));
-        Assert.Equal(new[] { "lighting", "presence" }, made);
-        Assert.Equal(new[] { "lighting", "presence" }, modules.Where(m => m is not UnavailableModule).Select(m => m.Name));
+        Assert.Equal(real, made);
+        Assert.Equal(real, modules.Where(m => m is not UnavailableModule).Select(m => m.Name));
         var sensors = modules.Single(m => m.Name == "sensors");
         Assert.Equal("Sensors and motherboard fans", sensors.DisplayName);
         Assert.Equal("Not available on this system: it works on Windows only.", sensors.Status.Message);

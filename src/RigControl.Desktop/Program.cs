@@ -53,6 +53,8 @@ internal static class Program
     {
         new("lighting", () => new RigControl.Lighting.LightingModule()),
         new("presence", () => new RigControl.Presence.PresenceModule()),
+        // Left out by the catalogue where it has no version (Linux).
+        new("printer", () => new RigControl.Printer.PrinterModule()),
     };
 
     private static int RunApp(StartOptions options, string version)
@@ -79,8 +81,13 @@ internal static class Program
         }
         finally
         {
-            try { Directory.Delete(folder, recursive: true); } catch { /* the system clears its temporary folder */ }
+            RemoveSmokeFolder(paths);
         }
+    }
+
+    private static void RemoveSmokeFolder(AppPaths paths)
+    {
+        try { Directory.Delete(paths.DataDirectory, recursive: true); } catch { /* the system clears its temporary folder */ }
     }
 
     private static int Run(AppPaths paths, StartOptions options, string version, string? lockProblem)
@@ -99,13 +106,27 @@ internal static class Program
         if (lockProblem is not null)
             log.Warn("The lock file could not be made, so a second RigControl would not be noticed: " + lockProblem);
 
-        var window = new PhotinoAppWindow(log.For("window"));
+        // Set below, before the window opens. Closes everything in order and returns the exit code.
+        Func<int> finish = () => 1;
+        var window = new PhotinoAppWindow(log.For("window"))
+        {
+            MakeMacMenus = s =>
+            {
+                if (OperatingSystem.IsMacOS()) MacShell.Install(s, log.For("mac"), () =>
+                {
+                    var exit = finish();
+                    if (options.Smoke) RemoveSmokeFolder(paths);
+                    return exit;
+                });
+            },
+        };
         var session = new DesktopSession(runtime, options, window, Makers());
         var code = 0;
         // Ctrl+C, a sign-out or "kill": close in order, so the lights are handed back.
         using var sigTerm = PosixSignalRegistration.Create(PosixSignal.SIGTERM, c => { c.Cancel = true; session.RequestExit(); });
         using var sigInt = PosixSignalRegistration.Create(PosixSignal.SIGINT, c => { c.Cancel = true; session.RequestExit(); });
         using var sigHup = PosixSignalRegistration.Create(PosixSignal.SIGHUP, c => { c.Cancel = true; session.RequestExit(); });
+        finish = () => Finish(session, log, paths, options, code);
         try
         {
             session.StartModules();
@@ -128,7 +149,15 @@ internal static class Program
             code = 1;
         }
 
-        // Modules first and in full (lights are handed back), then the last log line, then out.
+        return finish();
+    }
+
+    /// <summary>
+    /// The end of every run: modules first and in full (lights are handed back), then the last log line. On a Mac this
+    /// is called from the app's "may I quit?" answer, because macOS ends the process there and never returns to Main.
+    /// </summary>
+    private static int Finish(DesktopSession session, FileLog log, AppPaths paths, StartOptions options, int code)
+    {
         try
         {
             if (!session.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(20)))

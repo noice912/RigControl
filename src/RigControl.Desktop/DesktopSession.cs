@@ -15,6 +15,12 @@ internal interface IAppWindow
 
     /// <summary>Asks the window to close. Returns at once. Before the window exists this does nothing.</summary>
     void Close();
+
+    /// <summary>True when <see cref="PickFile"/> works here.</summary>
+    bool CanPickFile => false;
+
+    /// <summary>Shows the system's "choose a file" window. Null when nothing was chosen. Blocks until it is closed.</summary>
+    string? PickFile(string title, FileFilter filter) => null;
 }
 
 /// <summary>What the Linux/macOS app remembers for itself, in settings.json under "desktop".</summary>
@@ -103,6 +109,7 @@ internal sealed class DesktopSession : IHostShell, IAsyncDisposable
 
         var features = new List<string>();
         if (SafeAutostartSupported()) features.Add(HostCapabilities.Autostart);
+        if (window.CanPickFile) features.Add(HostCapabilities.FilePicker);
         Features = features;
 
         var modules = ModuleCatalog.Build(services.Platform.Platform,
@@ -149,6 +156,18 @@ internal sealed class DesktopSession : IHostShell, IAsyncDisposable
         _log.Info(created ? "Closing RigControl." : "Closing RigControl as soon as its window is there.");
         CloseWindowSoon();
     }
+
+    public string? PickFile(string? title, string? filter)
+        => _window.PickFile(string.IsNullOrWhiteSpace(title) ? "Choose a file" : title, FileFilter.Parse(filter));
+
+    /// <summary>Asks the page to show one of its sections (the Mac's menu bar). A section this app does not have is ignored by the page.</summary>
+    public void GoTo(string route) => _runtime.Services.Events.Publish(GoToTopic, new { route });
+
+    /// <summary>Opens an https page in the user's browser.</summary>
+    public void OpenLink(string address) => _runtime.Services.Platform.Links.OpenHttpsUrl(address);
+
+    /// <summary>The event the page listens to for <see cref="GoTo"/>.</summary>
+    internal const string GoToTopic = "app.goTo";
 
     /// <summary>Off this thread: the caller may be the page's own "quit" call, whose answer is still on its way.</summary>
     private void CloseWindowSoon() => _ = Task.Run(() =>

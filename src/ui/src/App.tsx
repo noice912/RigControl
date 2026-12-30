@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { call, hostKind } from "./bridge";
+import { call, hostKind, on } from "./bridge";
 import { notOnThisSystem, useApp } from "./appContext";
 import { NotOnThisSystem } from "./components/ModuleProblem";
 import { Icons } from "./components/icons";
@@ -73,6 +73,15 @@ export function App() {
   useEffect(
     () =>
       onGoTo((r) => {
+        if (NAV.some((n) => n.route === r)) setRoute(r as Route);
+      }),
+    [],
+  );
+
+  // The Mac's menu bar (View, Settings) asks for a section by its route name. Only the macOS app sends this.
+  useEffect(
+    () =>
+      on("app.goTo", ({ route: r }) => {
         if (NAV.some((n) => n.route === r)) setRoute(r as Route);
       }),
     [],

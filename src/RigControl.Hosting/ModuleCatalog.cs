@@ -27,6 +27,7 @@ public sealed record ModuleDescriptor(
 public static class ModuleCatalog
 {
     private static readonly HostPlatform[] WindowsOnly = { HostPlatform.Windows };
+    private static readonly HostPlatform[] WindowsAndMac = { HostPlatform.Windows, HostPlatform.MacOS };
     private static readonly HostPlatform[] Desktop = { HostPlatform.Windows, HostPlatform.Linux, HostPlatform.MacOS };
 
     private static ModuleDescriptor Module(string name, string displayName, HostPlatform[] platforms,
@@ -75,8 +76,8 @@ public static class ModuleCatalog
         // RigControl Link: linked phones through the relay (Settings > Phone).
         Module("link", "Phone link", WindowsOnly),
         // A Bambu Lab printer on the local network (3D printer page). Connects out to it only once it is paired.
-        // The code is plain network code; only the Windows app has it in this version.
-        Module("printer", "3D printer", WindowsOnly),
+        // The code is plain network code. The Linux app does not have it in this version, because it was never tried there.
+        Module("printer", "3D printer", WindowsAndMac),
     };
 
     public static ModuleDescriptor? Find(string name)

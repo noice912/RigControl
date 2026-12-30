@@ -78,6 +78,11 @@ internal sealed class PhotinoAppWindow : IAppWindow
             .RegisterWindowCreatedHandler((_, _) =>
             {
                 _created = true;
+                if (OperatingSystem.IsMacOS() && MakeMacMenus is { } mac)
+                {
+                    try { mac(session); }
+                    catch (Exception ex) { _log.Warn("The menu bar could not be made.", ex); }
+                }
                 session.WindowCreated();
             })
             .RegisterWindowClosingHandler((_, _) =>
@@ -92,6 +97,24 @@ internal sealed class PhotinoAppWindow : IAppWindow
         _closing = true;
     }
 
+    /// <summary>Makes the Mac's menu bar. Called on the main thread once the window is there; null = leave it alone.</summary>
+    public Action<DesktopSession>? MakeMacMenus { get; init; }
+
+    public bool CanPickFile => OperatingSystem.IsMacOS();
+
+    public string? PickFile(string title, FileFilter filter)
+    {
+        var w = _window;
+        if (w is null || !_created || _closing) return null;
+        string? chosen = null;
+        // The system's window belongs on the main thread; this waits until it is closed.
+        w.Invoke(() =>
+        {
+            if (!_closing && OperatingSystem.IsMacOS()) chosen = RigControl.Desktop.MacShell.ChooseFile(title, filter);
+        });
+        return string.IsNullOrEmpty(chosen) ? null : chosen;
+    }
+
     public void Send(string json)
     {
         var w = _window;
@@ -99,7 +122,9 @@ internal sealed class PhotinoAppWindow : IAppWindow
         // On the window's own thread, as the web view requires.
         w.Invoke(() =>
         {
-            if (!_closing) w.SendWebMessage(json);
+            if (_closing) return;
+            if (OperatingSystem.IsMacOS()) MacShell.RunInPage(MacPage.Script(json));
+            else w.SendWebMessage(json);
         });
     }
 

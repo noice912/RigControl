@@ -36,6 +36,7 @@
     <ProjectReference Include="..\RigControl.Hosting\RigControl.Hosting.csproj" />
     <ProjectReference Include="..\RigControl.Lighting\RigControl.Lighting.csproj" />
     <ProjectReference Include="..\RigControl.Presence\RigControl.Presence.csproj" />
+    <ProjectReference Include="..\RigControl.Printer\RigControl.Printer.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -118,8 +118,8 @@ never closes it.
   the BIOS part only shows the settings.
 - Laptops. Nothing stops it from starting on one, but fan and light control on laptops is not something it knows.
 - Windows on ARM, and 32-bit Windows.
-- **Linux and macOS: a first version exists in the source, with fewer features, and nobody has tried it on a real
-  Linux PC or Mac yet.** See [Linux and macOS](#linux-and-macos). Fans, sensors, graphics, recording, audio, drivers,
+- **Linux and macOS: a version exists in the source, with fewer features. The Linux one has not been tried on a real
+  PC yet.** See [Linux and macOS](#linux-and-macos). Fans, sensors, graphics, recording, audio, drivers,
   the CPU page and the in-game panel are Windows-only.
 
 The hardware names RigControl shows come from the PC itself and from a built-in list (graphics cards from the public
@@ -315,15 +315,13 @@ Code layout:
 
 ## Linux and macOS
 
-**How far this is checked: it is built by CI, and its tests are run there, on GitHub's Linux and macOS machines;
-it has not been tried on real hardware.** The Actions tab of this repository shows whether the
-latest run passed, and [docs/CI.md](docs/CI.md) says what each check proves and what it does not: the window is
-opened once on Linux with no screen attached, never on macOS, and no OpenRGB, Discord or light is ever involved.
-It was written on a Windows PC with no Linux PC or Mac at hand. The window itself has never been opened by its
-author. Treat it as an early test version and please report what you see.
+**How far this is checked:** the macOS app has been built, tested and used on one real Mac (Apple silicon); how to
+build it is in [docs/MAC.md](docs/MAC.md). Linux is only built and tested by CI ([docs/CI.md](docs/CI.md) says what
+each check proves); nobody has tried it on a real Linux PC. No real light or printer was involved in either.
 
 What it has: the same window and interface, settings, Discord status, and lighting effects through OpenRGB and the
-lights on your network. Every other page is left out, and Settings lists those features as "Not available on this
+lights on your network. The Mac version also has the 3D printer page, without slicing and without the camera on
+printers whose video needs FFmpeg; it has not been tried with a real printer. Every other page is left out, and Settings lists those features as "Not available on this
 system".
 
 What is different from Windows:
@@ -368,8 +366,7 @@ Discord. `--help` lists the other options.
 How the page reaches the window: from memory, by an address of its own (`app://rigcontrol/`). RigControl opens no
 network port for it, not even one only your own computer can reach. If the system's web view will not load the page
 that way, RigControl tries a second way (the same address, the script handed over differently). If neither works,
-RigControl closes and says so, instead of leaving an empty window open. The log says which way was used. Which of
-the two a real Linux PC or Mac needs is not known yet.
+RigControl closes and says so, instead of leaving an empty window open. The log says which way was used.
 
 The layout of the shared source is in [docs/PORTING.md](docs/PORTING.md).
 

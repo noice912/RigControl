@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { call } from "../bridge";
+import { useApp } from "../appContext";
 import { useAction, useLive, useQuery } from "../hooks";
 import type {
   PrinterAms,
@@ -71,6 +72,7 @@ function TempMeter({ t, unit }: { t: PrinterTemp; unit: TempUnit }) {
 
 /** The form shown while no printer is paired. The access code is only ever kept in this box until it is sent. */
 function PairForm({ onPaired }: { onPaired: (s: PrinterStatus) => void }) {
+  const { notWindows } = useApp();
   const { busy, run } = useAction();
   const [address, setAddress] = useState("");
   const [code, setCode] = useState("");
@@ -142,7 +144,7 @@ function PairForm({ onPaired }: { onPaired: (s: PrinterStatus) => void }) {
           </div>
         </div>
         <div className="spread" style={{ marginTop: 14 }}>
-          <span className="sub">The access code is kept protected for your Windows account and is only ever sent to this printer.</span>
+          <span className="sub">The access code is kept protected for your {notWindows ? "user" : "Windows"} account and is only ever sent to this printer.</span>
           <button className="btn primary" type="submit" disabled={!ready || busy !== null}>
             {busy === "pair" ? "Connecting…" : "Connect"}
           </button>

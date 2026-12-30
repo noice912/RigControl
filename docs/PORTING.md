@@ -12,7 +12,11 @@ the second app included, builds for `linux-x64`, `osx-arm64` and `osx-x64` on a 
 three, and its tests pass on Windows. Tests on real Linux and macOS machines, and the first real start of the
 window (`--smoke`), run on GitHub's build machines through `.github/workflows/ci.yml` ([CI.md](CI.md) says what
 each job proves). Until that workflow has run once, none of it has executed anywhere but Windows. Nothing here has
-been tried on real Linux or Mac hardware, and the window of the second app has never been opened by anyone.
+been tried on real Linux hardware.
+
+**Since then, on a Mac:** `tools/mac/build-app.sh` makes a real `RigControl.app` with a menu bar, a file picker and the
+3D printer page ([MAC.md](MAC.md)); it was built, tested and used on one Apple silicon Mac. Where this page says that no
+Mac was used or that there is no `.app`, it describes the state before that.
 
 ## The two apps
 
@@ -262,7 +266,8 @@ own as "self". A header cannot be set (Photino hands over only the bytes and the
 - *Nothing goes out to a page that has gone quiet.* The key protects messages into the app; the window cannot tell
   where messages out of it land. So RigControl's own page says "still here" (with the key) every 2 seconds, and
   `DesktopSession` hands nothing to the window once nothing keyed has arrived for 6 seconds (`PageQuietLimit`).
-  A page that replaced RigControl's gets at most those few seconds of events. A window hidden long enough for the
+  On Linux a page that replaced RigControl's gets at most those few seconds of events. On a Mac it gets none:
+  `MacPage` asks the page for its address in the same step that hands a message over. A window hidden long enough for the
   web view to slow its timers also stops receiving until it is shown again; values that update on their own catch
   up, others refresh on the next change.
 - *Web view settings.* Photino.Native 4.0.22 switches on, on Linux, universal access from `file://` pages, top-level
