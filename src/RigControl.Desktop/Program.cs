@@ -49,15 +49,21 @@ internal static class Program
     }
 
     /// <summary>The modules this app really has. Everything else in the catalogue says "Not available on this system".</summary>
-    internal static IReadOnlyList<KeyValuePair<string, Func<IAppModule>>> Makers() => new KeyValuePair<string, Func<IAppModule>>[]
+    internal static IReadOnlyList<KeyValuePair<string, Func<IAppModule>>> Makers()
     {
-        // Left out by the catalogue where it has no version (Linux).
-        new("sensors", () => OperatingSystem.IsMacOS() ? MacSensorsModule.ForThisMac() : throw new PlatformNotSupportedException()),
-        new("lighting", () => new RigControl.Lighting.LightingModule()),
-        new("presence", () => new RigControl.Presence.PresenceModule()),
-        // Left out by the catalogue where it has no version (Linux).
-        new("printer", () => new RigControl.Printer.PrinterModule()),
-    };
+        var makers = new List<KeyValuePair<string, Func<IAppModule>>>
+        {
+            // Left out by the catalogue where it has no version (Linux).
+            new("sensors", () => OperatingSystem.IsMacOS() ? MacSensorsModule.ForThisMac() : throw new PlatformNotSupportedException()),
+            new("lighting", () => new RigControl.Lighting.LightingModule()),
+            new("presence", () => new RigControl.Presence.PresenceModule()),
+            // Left out by the catalogue where it has no version (Linux).
+            new("printer", () => new RigControl.Printer.PrinterModule()),
+        };
+        // Only the Mac version has this one, so it is not in the catalogue. Windows has its own Audio section.
+        if (OperatingSystem.IsMacOS()) makers.Add(new("soundboard", () => OperatingSystem.IsMacOS() ? new SoundboardModule(new MacSoundPlayer(), new MacHotkeys()) : throw new PlatformNotSupportedException()));
+        return makers;
+    }
 
     private static int RunApp(StartOptions options, string version)
     {

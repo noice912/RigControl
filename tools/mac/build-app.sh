@@ -24,6 +24,7 @@ cat > "$app/Contents/Info.plist" <<P
 <key>LSMinimumSystemVersion</key><string>12.0</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSAppleEventsUsageDescription</key><string>RigControl asks Music and Spotify which song is playing, for your Discord status.</string>
 <key>NSLocalNetworkUsageDescription</key><string>RigControl talks to the lights and the 3D printer you pair on your home network.</string>
 </dict></plist>
 P

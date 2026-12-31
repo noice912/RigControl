@@ -44,6 +44,7 @@ public sealed class LibraryScanner
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly string[] GroupNames = { "epic", "hoyoplay", "rockstar", "steam", "riot games", "origin", "ea", "ubisoft", "xboxgames", "gog galaxy", "games", "epic games", "battle.net" };
     private static readonly string[] SkipNames = { "steamlibrary", "steamapps", "launcher", "gamesave", "directxredist", "gameinputredist", "riot client", "common", "downloading", "temp" };
+#endif
     private static readonly string[] Generic = { "game", "launcher", "client", "main", "start", "play", "app", "shipping", "win64", "editor", "server" };
 
     private readonly string _dataDir;
@@ -58,7 +59,6 @@ public sealed class LibraryScanner
         _log = log;
         _http = http;
     }
-#endif
 
     public static string Norm(string? n) => Regex.Replace((n ?? "").ToLowerInvariant(), "[^a-z0-9]", "");
 
@@ -81,6 +81,20 @@ public sealed class LibraryScanner
             }
         });
 
+        return await FinishAsync(ct).ConfigureAwait(false);
+    }
+#endif
+
+    /// <summary>For a list found another way (macOS): the same matching with Discord's list.</summary>
+    internal Task<List<Game>> FinishAsync(IEnumerable<Game> found, CancellationToken ct)
+    {
+        _games.Clear();
+        _games.AddRange(found);
+        return FinishAsync(ct);
+    }
+
+    private async Task<List<Game>> FinishAsync(CancellationToken ct)
+    {
         // An exe shared by several games (a bundled helper) can't identify any one of them.
         var count = new Dictionary<string, int>();
         foreach (var g in _games) foreach (var e in g.Exes) count[e] = count.GetValueOrDefault(e) + 1;
@@ -103,6 +117,7 @@ public sealed class LibraryScanner
         return sorted;
     }
 
+#if WINDOWS
     private void Try(string what, Action a)
     {
         try { a(); }
@@ -230,7 +245,12 @@ public sealed class LibraryScanner
         }
     }
 
+#endif
+
     // ---------------------------------------------------------------- Discord's detectable list
+
+    /// <summary>What Discord's list calls this system.</summary>
+    private static string ListSystem => OperatingSystem.IsMacOS() ? "darwin" : "win32";
 
     private sealed record DetApp(string Id, string Name);
 
@@ -268,11 +288,11 @@ public sealed class LibraryScanner
             if (!a.TryGetProperty("executables", out var exes) || exes.ValueKind != JsonValueKind.Array) continue;
             foreach (var e in exes.EnumerateArray())
             {
-                if (!e.TryGetProperty("os", out var os) || os.GetString() != "win32") continue;
+                if (!e.TryGetProperty("os", out var os) || os.GetString() != ListSystem) continue;
                 if (e.TryGetProperty("is_launcher", out var il) && il.ValueKind == JsonValueKind.True) continue;
                 var raw = e.TryGetProperty("name", out var en) ? en.GetString() ?? "" : "";
                 var b = Regex.Replace(raw.Split('\\', '/').Last().ToLowerInvariant(), "^>", "");
-                b = Regex.Replace(b, @"\.exe$", "");
+                b = Regex.Replace(b, @"\.(exe|app)$", "");
                 if (b == "") continue;
                 if (!byExe.TryGetValue(b, out var list)) byExe[b] = list = new List<DetApp>();
                 list.Add(app);
@@ -317,5 +337,4 @@ public sealed class LibraryScanner
             if (g.Store is "Folder" or "Added") g.Name = hit.Name;
         }
     }
-#endif
 }

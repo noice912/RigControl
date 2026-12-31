@@ -22,6 +22,13 @@ export type AppInfo = {
 export type AppSettings = { minimizeToTray: boolean; startMinimized: boolean; startWithWindows: boolean; temperatureUnit?: "F" | "C" };
 export type LogLine = { time: string; level: "info" | "warn" | "error"; source: string; message: string };
 
+// ---------- soundboard (the Mac version only) ----------
+export type SoundKeys = { code: string; command: boolean; control: boolean; option: boolean; shift: boolean };
+export type SoundboardState = {
+  sounds: { id: string; name: string; seconds: number; volume: number; keys: SoundKeys | null; keysRefused: boolean }[];
+  playing: string[];
+};
+
 // ---------- sensors ----------
 export type SensorSnapshot = {
   time: string;
@@ -1122,6 +1129,7 @@ export interface EventMap {
   "app.modulesChanged": ModuleInfo[];
   "app.goTo": { route: string };
   "sensors.snapshot": SensorSnapshot;
+  "soundboard.state": SoundboardState;
   "cooling.status": CoolingStatus;
   "lighting.changed": LightingStatus;
   "capture.status": CaptureStatus;

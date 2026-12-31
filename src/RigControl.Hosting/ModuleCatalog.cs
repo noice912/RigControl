@@ -68,9 +68,9 @@ public static class ModuleCatalog
             ("presence.custom", Desktop),
             ("presence.apps", Desktop),
             // Windows only in this version.
-            ("presence.media", WindowsOnly),
-            ("presence.games", WindowsOnly),
-            ("presence.launcher", WindowsOnly),
+            ("presence.media", WindowsAndMac),
+            ("presence.games", WindowsAndMac),
+            ("presence.launcher", WindowsAndMac),
             ("presence.watching", WindowsOnly),
             ("presence.extension", WindowsOnly)),
         Module("health", "Health", WindowsOnly),

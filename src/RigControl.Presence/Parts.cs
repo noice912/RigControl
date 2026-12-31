@@ -32,7 +32,7 @@ public interface IExtensionBridge : IDisposable
 
 /// <summary>
 /// The parts of Discord status that are not the same on every system. The Windows flavour has all of them; the
-/// flavour for Linux and macOS has none, and the module then answers "Not available on this system" for what is
+/// flavour for Linux and macOS has none on Linux and some on a Mac (MacParts), and the module answers "Not available on this system" for what is
 /// missing. What the engine reads from the PC (music, the app in front, running programs) is the separate
 /// <see cref="IPresenceInputs"/>.
 /// </summary>
@@ -70,9 +70,9 @@ public sealed class PresenceParts
 #if WINDOWS
         WindowsParts.Create();
 #else
-        Portable;
+        OperatingSystem.IsMacOS() ? MacParts.Create() : Portable;
 #endif
 
-    internal static Exception NoGames() => ModuleAvailability.Error("the game list works on Windows only.");
+    internal static Exception NoGames() => ModuleAvailability.Error("the game list works on Windows and macOS only.");
     internal static Exception NoExtension() => ModuleAvailability.Error("the browser extension link works on Windows only.");
 }

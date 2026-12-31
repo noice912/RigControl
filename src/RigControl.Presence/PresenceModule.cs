@@ -97,7 +97,7 @@ public sealed class PresenceModule : IAppModule, IModuleCapabilities
     public PresenceModule() : this(new DiscordClient(), new PcInputs(), DefaultHttp(), IsRichPresenceRunning) { }
 #else
     /// <summary>Linux and macOS: Discord's Unix socket, and the names of this user's running programs.</summary>
-    public PresenceModule() : this(new DiscordClient(), new PortableInputs(), DefaultHttp(), () => false) { }
+    public PresenceModule() : this(new DiscordClient(), OperatingSystem.IsMacOS() ? new MacInputs(new PortableInputs()) : new PortableInputs(), DefaultHttp(), () => false) { }
 #endif
 
     public PresenceModule(IDiscordClient discord, IPresenceInputs inputs, HttpClient http, Func<bool> richPresenceRunning)
@@ -158,6 +158,9 @@ public sealed class PresenceModule : IAppModule, IModuleCapabilities
         // Linux and macOS: the running programs come from RigControl's own list (this user's programs only), and a
         // Discord link that was found but can't be shown to be this user's is named in the log once.
         if (_inputs is PortableInputs portable) portable.Query ??= context.Platform.Processes;
+#if !WINDOWS
+        if (_inputs is MacInputs onMac) onMac.Programs.Query ??= context.Platform.Processes;
+#endif
         if (_discord is DiscordClient { Transport: UnixSocketTransport sockets }) sockets.Note ??= m => _log.Warn(m);
         lock (_gate)
         {

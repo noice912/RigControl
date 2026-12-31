@@ -200,7 +200,7 @@ export function Games() {
               checked={s.settings.showCurrentApp}
               disabled={busy !== null}
               onChange={(v) => void save({ showCurrentApp: v })}
-              label={notWindows ? "A well-known program I have open (its name only, never a window title)" : "The app I'm using, with its window or tab title"}
+              label={info?.platform === "macos" ? "The app I'm using (its name only, never a window title)" : notWindows ? "A well-known program I have open (its name only, never a window title)" : "The app I'm using, with its window or tab title"}
             />
             <Switch
               checked={s.settings.showClaude}
@@ -264,7 +264,8 @@ export function Games() {
           </section>
 
           <CustomStatusesPanel status={s} onStatus={setData} />
-          <RadioPanel />
+          {/* The in-game radio belongs to the Windows app. */}
+          {!notWindows && <RadioPanel />}
 
           {/* The in-game panel belongs to the Windows app; elsewhere it is not asked for. */}
           {hasPanel && <PanelSettings />}
@@ -275,8 +276,8 @@ export function Games() {
               <div>
                 <h2>Library</h2>
                 <div className="sub">
-                  {s.games.length} games from Steam, Epic, GOG, Riot, HoYoPlay, Xbox and your Games folders.
-                  {s.scannedAt ? ` Last looked ${new Date(s.scannedAt).toLocaleString()}.` : ""} Games start without administrator rights.
+                  {s.games.length} games from {notWindows ? "Steam, Epic, Applications and your own folders" : "Steam, Epic, GOG, Riot, HoYoPlay, Xbox and your Games folders"}.
+                  {s.scannedAt ? ` Last looked ${new Date(s.scannedAt).toLocaleString()}.` : ""} {notWindows ? "" : "Games start without administrator rights."}
                 </div>
               </div>
               <button className="btn" disabled={busy !== null || s.scanning} onClick={() => void rescan()}>

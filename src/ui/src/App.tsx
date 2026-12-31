@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { call, hostKind, on } from "./bridge";
+import { Soundboard } from "./pages/Soundboard";
 import { notOnThisSystem, useApp } from "./appContext";
 import { NotOnThisSystem } from "./components/ModuleProblem";
 import { Icons } from "./components/icons";
@@ -22,7 +23,7 @@ import { UpdateBanner } from "./components/Updates";
 import { useGitHub } from "./components/GitHubAccount";
 import { isDevelopmentBuild, useRunningVersion } from "./components/VersionLabel";
 
-type Route = "overview" | "cooling" | "graphics" | "capture" | "lighting" | "drivers" | "cpu" | "games" | "audio" | "printer" | "health" | "settings" | "developer";
+type Route = "overview" | "cooling" | "graphics" | "capture" | "lighting" | "drivers" | "cpu" | "games" | "audio" | "soundboard" | "printer" | "health" | "settings" | "developer";
 
 /**
  * `module` is the module whose state the entry shows. `needs` is what the page cannot do without, when that is not
@@ -38,6 +39,8 @@ const NAV: { route: Route; label: string; icon: () => ReactNode; module?: string
   { route: "cpu", label: "CPU", icon: Icons.cpu, module: "cpu" },
   { route: "drivers", label: "Drivers", icon: Icons.drivers, module: "drivers" },
   { route: "audio", label: "Audio", icon: Icons.audio, needs: "host.audio" },
+  // The Mac version's own Audio page. No other version has this module, so the entry is not there.
+  { route: "soundboard", label: "Audio", icon: Icons.audio, module: "soundboard" },
   // Flagged only when the printer has to be paired again; a printer that is switched off is normal.
   { route: "printer", label: "3D printer", icon: Icons.printer, module: "printer" },
   { route: "health", label: "Health", icon: Icons.health, needs: "health" },
@@ -111,7 +114,7 @@ export function App() {
   // The Developer page exists only for a signed-in GitHub account that may push to the maintainers' private repository; for anyone else there is no trace of it.
   const github = useGitHub().data;
   const devHere = !!info && can("host.updates") && !!github?.maintainer;
-  const nav = NAV.filter((n) => !notForThisPc(n.module) && !notHere(n) && (n.route !== "developer" || devHere));
+  const nav = NAV.filter((n) => !notForThisPc(n.module) && !notHere(n) && (n.route !== "developer" || devHere) && (n.route !== "soundboard" || modules.some((m) => m.name === "soundboard")));
   // Overview is the usual fallback. Where Overview itself has no version, the first page that does.
   const overviewHere = !notHere(NAV[0]!);
   const shownRoute: Route = nav.some((n) => n.route === route) ? route : overviewHere ? "overview" : (nav[0]?.route ?? "settings");
@@ -147,6 +150,7 @@ export function App() {
     shownRoute === "drivers" ? <Drivers /> :
     shownRoute === "cpu" ? <Cpu /> :
     shownRoute === "games" ? <Games /> :
+    shownRoute === "soundboard" ? <Soundboard /> :
     shownRoute === "printer" ? <Printer /> :
     shownRoute === "health" ? <Health /> :
     shownRoute === "settings" ? <Settings /> :
