@@ -6,6 +6,6 @@
 2. Open it. The first time, macOS blocks it, because Apple has not checked this app.
 3. Go to System Settings > Privacy & Security, scroll down and click Open Anyway.
 
-Built from commit 41e0b41. This branch holds only the finished app; the source code is on `main`.
+Built from commit 27b59d7. This branch holds only the finished app; the source code is on `main`.
 
-SHA-256: `94e148857989ebc9a85464d42a4e80ddc20f67b1bc5b70f68237c675f5954523`
+SHA-256: `2d21f19c1fe9732ae5c69cf740e39fb2e623830b4df2ee797813dbff657450af`
