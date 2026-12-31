@@ -111,7 +111,7 @@ function useFanRows(
         source: f.hardware,
         rpm: f.rpm,
         duty: null,
-        control: f.controlId ? "Motherboard" : "Read only",
+        control: f.controlId ? "Motherboard" : f.hardware === "Mac" ? "macOS" : "Read only",
         idle: f.rpm === null || f.rpm === 0,
       });
     }
@@ -127,6 +127,8 @@ export function Overview() {
     "sensors.getSnapshot",
   );
   const { data: cooling } = useLive("cooling.status", "cooling.getDevices");
+  // A Mac gives fewer readings, and none of them needs administrator rights. What it never gives has no place here.
+  const mac = info?.platform === "macos";
   const [showIdle, setShowIdle] = useState(false);
   const fans = useFanRows(snap, cooling);
   const kraken =
@@ -156,22 +158,22 @@ export function Overview() {
 
       <section className="thermal-hero" aria-label="Temperatures">
         <Thermal
-          label="Processor"
+          label={mac ? "Chip" : "Processor"}
           detail={snap?.cpu?.name ?? null}
           tempC={snap?.cpu?.packageTempC}
           band={BANDS.cpu}
           stats={[
             { label: "Load", value: `${fmt(snap?.cpu?.loadPercent)}%` },
-            {
+            ...(mac ? [] : [{
               label: "Clock",
               value: snap?.cpu?.clockMHz
                 ? `${(snap.cpu.clockMHz / 1000).toFixed(2)} GHz`
                 : "–",
             },
-            { label: "Power", value: `${fmt(snap?.cpu?.powerW)} W` },
+            { label: "Power", value: `${fmt(snap?.cpu?.powerW)} W` }]),
           ]}
         />
-        <Thermal
+        {!mac && <Thermal
           label="Graphics"
           detail={snap?.gpu?.name ?? null}
           tempC={snap?.gpu?.tempC}
@@ -184,8 +186,8 @@ export function Overview() {
             { label: "Load", value: `${fmt(snap?.gpu?.loadPercent)}%` },
             { label: "Power", value: `${fmt(snap?.gpu?.powerW)} W` },
           ]}
-        />
-        <Thermal
+        />}
+        {!mac && <Thermal
           label="Liquid"
           detail={kraken?.name ?? "Kraken"}
           tempC={kraken?.liquidTempC}
@@ -205,10 +207,10 @@ export function Overview() {
                   },
                 ]
           }
-        />
+        />}
       </section>
 
-      {snap && !snap.elevated && (
+      {snap && !snap.elevated && !mac && (
         <Notice
           tone="warn"
           title="Some readings need administrator rights"
@@ -243,7 +245,7 @@ export function Overview() {
             unit={`of ${fmt(snap?.memory.totalGB, 0)} GB`}
             fraction={(snap?.memory.loadPercent ?? 0) / 100}
           />
-          <Meter
+          {!mac && <Meter
             label="Video memory"
             value={
               snap?.gpu?.vramUsedMB != null
@@ -260,29 +262,30 @@ export function Overview() {
                 ? snap.gpu.vramUsedMB / snap.gpu.vramTotalMB
                 : 0
             }
-          />
+          />}
         </div>
       </section>
 
       <section className="panel" aria-label="Fans">
         <div className="panel-head">
           <div>
-            <h2>Every fan and pump</h2>
+            <h2>{mac ? "Fans" : "Every fan and pump"}</h2>
             <div className="sub">
-              From the Kraken, the NZXT controller, the graphics card and the
-              motherboard, in one place.
+              {mac
+                ? "The speeds this Mac reports. macOS sets them itself."
+                : "From the Kraken, the NZXT controller, the graphics card and the motherboard, in one place."}
             </div>
           </div>
           {idleCount > 0 || showIdle ? (
             <Switch
               checked={showIdle}
               onChange={setShowIdle}
-              label="Show unused headers"
+              label={mac ? "Show fans that stand still" : "Show unused headers"}
             />
           ) : null}
         </div>
         {shownFans.length === 0 ? (
-          <div className="empty">No fan readings yet.</div>
+          <div className="empty">{mac ? "This Mac reports no fan." : "No fan readings yet."}</div>
         ) : (
           <table className="fan-table">
             <thead>
@@ -322,9 +325,9 @@ export function Overview() {
         )}
       </section>
 
-      {snap && snap.notes.length > (snap.elevated ? 0 : 1) && (
+      {snap && snap.notes.length > (snap.elevated || mac ? 0 : 1) && (
         <Notice title="About these readings">
-          {snap.notes.slice(snap.elevated ? 0 : 1).map((n) => (
+          {snap.notes.slice(snap.elevated || mac ? 0 : 1).map((n) => (
             <div key={n}>{n}</div>
           ))}
         </Notice>

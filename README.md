@@ -320,7 +320,8 @@ build it is in [docs/MAC.md](docs/MAC.md). Linux is only built and tested by CI 
 each check proves); nobody has tried it on a real Linux PC. No real light or printer was involved in either.
 
 What it has: the same window and interface, settings, Discord status, and lighting effects through OpenRGB and the
-lights on your network. The Mac version also has the 3D printer page, without slicing and without the camera on
+lights on your network. The Mac version also has the Overview page (load, memory,
+temperature and fan speed, reading only) and the 3D printer page, without slicing and without the camera on
 printers whose video needs FFmpeg; it has not been tried with a real printer. Every other page is left out, and Settings lists those features as "Not available on this
 system".
 

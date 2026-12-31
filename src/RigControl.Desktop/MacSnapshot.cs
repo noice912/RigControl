@@ -36,7 +36,7 @@ internal sealed class MacSnapshots(IMacReadings mac)
         if (chip.Count > 0) notes.Add("macOS gives one temperature for the whole chip: processor and graphics share it.");
         if (mac.Cores is { } cores) notes.Add("Processor cores: " + cores + ".");
 
-        return new MacSnapshot(now.ToString("O"), true,
+        return new MacSnapshot(now.ToString("O"), false,
             mac.ChipName is { } name ? new MacCpu(name, chip.Count > 0 ? Math.Round(chip.Max(), 1) : null, null, load, null, null) : null,
             graphics is null && graphicsLoad is null ? null
                 : new MacGpu(graphics ?? "Graphics", null, null, graphicsLoad, null, null, null, null, null, null, null),

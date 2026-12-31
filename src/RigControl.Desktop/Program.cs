@@ -51,6 +51,8 @@ internal static class Program
     /// <summary>The modules this app really has. Everything else in the catalogue says "Not available on this system".</summary>
     internal static IReadOnlyList<KeyValuePair<string, Func<IAppModule>>> Makers() => new KeyValuePair<string, Func<IAppModule>>[]
     {
+        // Left out by the catalogue where it has no version (Linux).
+        new("sensors", () => OperatingSystem.IsMacOS() ? MacSensorsModule.ForThisMac() : throw new PlatformNotSupportedException()),
         new("lighting", () => new RigControl.Lighting.LightingModule()),
         new("presence", () => new RigControl.Presence.PresenceModule()),
         // Left out by the catalogue where it has no version (Linux).

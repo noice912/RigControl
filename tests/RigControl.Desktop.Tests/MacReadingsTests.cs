@@ -1,3 +1,7 @@
+using RigControl.Core.Logging;
+using RigControl.Core.Modules;
+using RigControl.Core.Rpc;
+using RigControl.Core.Settings;
 using RigControl.Desktop;
 using Xunit;
 using Xunit.Abstractions;
@@ -81,5 +85,26 @@ public class MacReadingsTests(ITestOutputHelper output)
         Assert.NotNull(s.Cpu);
         Assert.InRange(s.Memory.UsedGB!.Value, 0.1, s.Memory.TotalGB!.Value);
         Assert.InRange(s.Cpu!.LoadPercent ?? 0, 0, 100);
+    }
+
+    [Fact]
+    public async Task The_module_answers_the_page_and_never_sets_a_fan()
+    {
+        var folder = Directory.CreateTempSubdirectory("rigcontrol-test-").FullName;
+        try
+        {
+            var bus = new EventBus();
+            var came = new TaskCompletionSource<object?>();
+            bus.Published += (topic, data) => { if (topic == "sensors.snapshot") came.TrySetResult(data); };
+            var log = new NullLog();
+            var context = new ModuleContext(bus, log, new SettingsStore(Path.Combine(folder, "settings.json"), log), new AppEnvironment(folder, folder, false, "1", ""));
+            await using var module = new MacSensorsModule(new Pretended(), TimeSpan.FromMilliseconds(20));
+            await Assert.ThrowsAsync<RpcException>(() => module.InvokeAsync("getSnapshot", null, default));
+            await module.StartAsync(context, default);
+            Assert.Equal("Apple M9", Assert.IsType<MacSnapshot>(await module.InvokeAsync("getSnapshot", null, default)).Cpu!.Name);
+            Assert.IsType<MacSnapshot>(await came.Task.WaitAsync(TimeSpan.FromSeconds(10)));
+            await Assert.ThrowsAsync<RpcException>(() => module.InvokeAsync("setFanFixed", null, default));
+        }
+        finally { Directory.Delete(folder, true); }
     }
 }

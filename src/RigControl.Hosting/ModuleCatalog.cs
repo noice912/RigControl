@@ -38,7 +38,8 @@ public static class ModuleCatalog
     /// <summary>In the order the Windows app starts them.</summary>
     public static IReadOnlyList<ModuleDescriptor> All { get; } = new[]
     {
-        Module("sensors", "Sensors and motherboard fans", WindowsOnly),
+        // On a Mac: reading only (temperatures, loads, memory, fan speeds). No fan is ever set there.
+        Module("sensors", "Sensors and motherboard fans", WindowsAndMac),
         Module("nvidia", "NVIDIA graphics", WindowsOnly),
         Module("cooling", "NZXT cooling", WindowsOnly),
         Module("lighting", "Lighting (OpenRGB)", Desktop,

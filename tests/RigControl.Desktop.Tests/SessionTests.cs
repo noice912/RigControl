@@ -519,12 +519,12 @@ public class ProgramTests
     public void The_app_carries_its_modules_and_the_catalogue_has_them_for_the_right_systems()
     {
         var names = Program.Makers().Select(m => m.Key).ToList();
-        Assert.Equal(new[] { "lighting", "presence", "printer" }, names);
+        Assert.Equal(new[] { "sensors", "lighting", "presence", "printer" }, names);
         foreach (var name in names)
         {
             var entry = ModuleCatalog.Find(name);
             Assert.NotNull(entry);
-            Assert.Equal(name != "printer", entry!.AvailableOn(HostPlatform.Linux));
+            Assert.Equal(name is not ("printer" or "sensors"), entry!.AvailableOn(HostPlatform.Linux));
             Assert.True(entry.AvailableOn(HostPlatform.MacOS));
         }
     }

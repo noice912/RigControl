@@ -186,7 +186,7 @@ public class ModuleCatalogTests
 
     [Theory]
     [InlineData(HostPlatform.Linux, new[] { "lighting", "presence" })]
-    [InlineData(HostPlatform.MacOS, new[] { "lighting", "presence", "printer" })]
+    [InlineData(HostPlatform.MacOS, new[] { "sensors", "lighting", "presence", "printer" })]
     public void On_Linux_and_macOS_only_the_modules_with_a_version_there_are_real(HostPlatform platform, string[] real)
     {
         var made = new List<string>();
@@ -198,9 +198,9 @@ public class ModuleCatalogTests
         Assert.Equal(ModuleCatalog.All.Select(m => m.Name), modules.Select(m => m.Name));
         Assert.Equal(real, made);
         Assert.Equal(real, modules.Where(m => m is not UnavailableModule).Select(m => m.Name));
-        var sensors = modules.Single(m => m.Name == "sensors");
-        Assert.Equal("Sensors and motherboard fans", sensors.DisplayName);
-        Assert.Equal("Not available on this system: it works on Windows only.", sensors.Status.Message);
+        var cooling = modules.Single(m => m.Name == "cooling");
+        Assert.Equal("NZXT cooling", cooling.DisplayName);
+        Assert.Equal("Not available on this system: it works on Windows only.", cooling.Status.Message);
     }
 
     [Fact]
