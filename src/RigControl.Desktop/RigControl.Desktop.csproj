@@ -39,6 +39,18 @@
     <ProjectReference Include="..\RigControl.Printer\RigControl.Printer.csproj" />
   </ItemGroup>
 
+  <!-- The Mac equaliser's native part, for both kinds of Mac. Needs Apple's command line tools. -->
+  <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('OSX')) and ('$(RuntimeIdentifier)' == '' or $(RuntimeIdentifier.StartsWith('osx')))">
+    <MacEqLibrary>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../../artifacts/mac-eq/libMacEq.dylib'))</MacEqLibrary>
+  </PropertyGroup>
+  <Target Name="CompileMacEq" BeforeTargets="AssignTargetPaths" Condition="'$(MacEqLibrary)' != ''" Inputs="Native/MacEq.m;$(MSBuildProjectFullPath)" Outputs="$(MacEqLibrary)">
+    <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(MacEqLibrary)'))" />
+    <Exec Command="xcrun clang -dynamiclib -fobjc-arc -fvisibility=hidden -O2 -Wall -Werror -arch arm64 -arch x86_64 -mmacosx-version-min=12.0 -framework Foundation -framework CoreAudio -install_name @rpath/libMacEq.dylib -o &quot;$(MacEqLibrary)&quot; Native/MacEq.m" WorkingDirectory="$(MSBuildProjectDirectory)" />
+  </Target>
+  <ItemGroup Condition="'$(MacEqLibrary)' != ''">
+    <None Include="$(MacEqLibrary)" Link="libMacEq.dylib" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="RigControl.Desktop.Tests" />
   </ItemGroup>

@@ -322,7 +322,7 @@ each check proves); nobody has tried it on a real Linux PC. No real light or pri
 What it has: the same window and interface, settings, Discord status, and lighting effects through OpenRGB and the
 lights on your network. The Mac version also has the Overview page (load, memory,
 temperature and fan speed, reading only) the song, games and app in front for the
-Discord status, a soundboard with hotkeys, and the 3D printer page, without slicing and without the camera on
+Discord status, a soundboard with hotkeys, an equaliser, and the 3D printer page, without slicing and without the camera on
 printers whose video needs FFmpeg; it has not been tried with a real printer. Every other page is left out, and Settings lists those features as "Not available on this
 system".
 

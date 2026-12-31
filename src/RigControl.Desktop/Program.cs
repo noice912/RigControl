@@ -60,8 +60,9 @@ internal static class Program
             // Left out by the catalogue where it has no version (Linux).
             new("printer", () => new RigControl.Printer.PrinterModule()),
         };
-        // Only the Mac version has this one, so it is not in the catalogue. Windows has its own Audio section.
+        // Only the Mac version has these two, so they are not in the catalogue. Windows has its own Audio section.
         if (OperatingSystem.IsMacOS()) makers.Add(new("soundboard", () => OperatingSystem.IsMacOS() ? new SoundboardModule(new MacSoundPlayer(), new MacHotkeys()) : throw new PlatformNotSupportedException()));
+        if (OperatingSystem.IsMacOS()) makers.Add(new("equaliser", () => OperatingSystem.IsMacOS() ? new EqualiserModule(new MacEqualiser()) : throw new PlatformNotSupportedException()));
         return makers;
     }
 

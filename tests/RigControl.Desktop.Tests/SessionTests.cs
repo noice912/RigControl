@@ -520,6 +520,7 @@ public class ProgramTests
     {
         var names = Program.Makers().Select(m => m.Key).ToList();
         Assert.Equal(OperatingSystem.IsMacOS(), names.Remove("soundboard"));
+        Assert.Equal(OperatingSystem.IsMacOS(), names.Remove("equaliser"));
         Assert.Equal(new[] { "sensors", "lighting", "presence", "printer" }, names);
         foreach (var name in names)
         {

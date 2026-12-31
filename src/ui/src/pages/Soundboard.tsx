@@ -2,6 +2,7 @@ import { useState, type KeyboardEvent } from "react";
 import { call } from "../bridge";
 import { useLive } from "../hooks";
 import { Loading, Notice, Slider, useConfirm } from "../components/controls";
+import { Equaliser } from "../components/Equaliser";
 import type { SoundKeys, SoundboardState } from "../types";
 
 const FILTER = "Sounds (*.mp3;*.wav;*.m4a;*.aac;*.aif;*.aiff;*.flac;*.caf)|*.mp3;*.wav;*.m4a;*.aac;*.aif;*.aiff;*.flac;*.caf";
@@ -51,7 +52,7 @@ export function Soundboard() {
     <div className="page">
       <div className="page-head">
         <h1>Audio</h1>
-        <span className="sub">Soundboard</span>
+        <span className="sub">Soundboard and equaliser</span>
       </div>
 
       {(error ?? (!data ? loadError : null)) && <Notice tone="error" title="That did not work">{error ?? loadError}</Notice>}
@@ -132,6 +133,8 @@ export function Soundboard() {
           </table>
         )}
       </section>
+
+      <Equaliser />
       {dialog}
     </div>
   );

@@ -28,6 +28,16 @@ export type SoundboardState = {
   sounds: { id: string; name: string; seconds: number; volume: number; keys: SoundKeys | null; keysRefused: boolean }[];
   playing: string[];
 };
+export type EqualiserState = {
+  supported: boolean;
+  on: boolean;
+  state: "off" | "waiting" | "on" | "failed";
+  error: number | null;
+  bands: number[];
+  gains: number[];
+  most: number;
+  presets: { name: string; gains: number[] }[];
+};
 
 // ---------- sensors ----------
 export type SensorSnapshot = {
@@ -1130,6 +1140,7 @@ export interface EventMap {
   "app.goTo": { route: string };
   "sensors.snapshot": SensorSnapshot;
   "soundboard.state": SoundboardState;
+  "equaliser.state": EqualiserState;
   "cooling.status": CoolingStatus;
   "lighting.changed": LightingStatus;
   "capture.status": CaptureStatus;
