@@ -177,12 +177,15 @@ internal static class MacFront
         catch { return null; }
     }
 
-    /// <summary>Reads <c>"Safari" ASN:0x0-0x12012: (in front)</c>, the first line of the answer.</summary>
+    /// <summary>
+    /// Reads the first line of the answer. It depends on the macOS version: <c>"Safari" ASN:0x0-0x12012: (in front)</c>
+    /// or <c>"LSDisplayName"="Safari"</c>.
+    /// </summary>
     internal static ForegroundApp? Read(string said, IReadOnlySet<string> gameExes)
     {
-        var m = Regex.Match(said, "\\A\"([^\"\\n]+)\" ASN:");
+        var m = Regex.Match(said, "\\A(?:\"LSDisplayName\"=\"([^\"\\n]+)\"|\"([^\"\\n]+)\" ASN:)");
         if (!m.Success) return null;
-        var name = m.Groups[1].Value;
+        var name = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value;
         var low = name.ToLowerInvariant();
         if (Ignore.Contains(name) || gameExes.Contains(low)) return null;
         var known = RunningApps.Known.FirstOrDefault(k => string.Equals(k.Label, name, StringComparison.OrdinalIgnoreCase) || k.Process == low);

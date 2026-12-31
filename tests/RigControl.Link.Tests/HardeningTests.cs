@@ -149,12 +149,13 @@ public class ReconnectTests
             new RelayLinkOptions
             {
                 Backoff = _ => TimeSpan.FromMilliseconds(10),
-                IdleProbeAfter = TimeSpan.FromMilliseconds(100),
-                IdleTimeout = TimeSpan.FromMilliseconds(300),
+                IdleProbeAfter = TimeSpan.FromMilliseconds(200),
+                // Room for a busy test machine; the wait below is still longer, so only answered pings keep the link.
+                IdleTimeout = TimeSpan.FromMilliseconds(1500),
             });
         link.Start();
         await link.WaitOnlineAsync(Ct);
-        await Task.Delay(1000);
+        await Task.Delay(2500);
         Assert.Equal(1, relay.Connects);
         Assert.True(relay.Frames().Count(f => f.Text == Ping) >= 3);
         Assert.Empty(frames); // the badmsg answers to pings never reach the owner

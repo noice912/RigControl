@@ -56,6 +56,8 @@ public sealed class MacPartsTests : IDisposable
     {
         var app = MacFront.Read("\"Safari\" ASN:0x0-0x12012: (in front) \n    bundleID=[ NULL ]", NoGames)!;
         Assert.Equal(("safari", "Safari", ""), (app.Proc, app.Label, app.Title));
+        Assert.Equal("Safari", MacFront.Read("\"LSDisplayName\"=\"Safari\"", NoGames)!.Label);
+        Assert.Null(MacFront.Read("\"LSDisplayName\"=\"Discord\"", NoGames));
         Assert.Null(MacFront.Read("\"Discord\" ASN:0x0-0x1: ", NoGames));
         Assert.Null(MacFront.Read("\"My Game\" ASN:0x0-0x1: ", new HashSet<string> { "my game" }));
         Assert.Null(MacFront.Read("[ NULL ]", NoGames));
@@ -68,7 +70,7 @@ public sealed class MacPartsTests : IDisposable
         var answer = await MacProgram.RunAsync("/usr/bin/lsappinfo", new[] { "front" }, null, TimeSpan.FromSeconds(5));
         if (answer is not { Code: 0 } a || !a.Said.StartsWith("ASN:")) return; // nobody is signed in at the screen
         var info = await MacProgram.RunAsync("/usr/bin/lsappinfo", new[] { "info", "-only", "name", a.Said.Trim() }, null, TimeSpan.FromSeconds(5));
-        Assert.Matches("\\A\"[^\"\n]+\" ASN:", info!.Value.Said);
+        Assert.Matches("\\A(\"LSDisplayName\"=\"[^\"\n]+\"|\"[^\"\n]+\" ASN:)", info!.Value.Said);
     }
 
     private string App(string path, string program, string? kind = null)
