@@ -11,7 +11,7 @@ Needs: .NET 11 SDK, .NET 8 runtime (for the tests), Node 24, Apple's command lin
 - The song comes from the players' scripting interface; macOS asks once per player. Games come from Steam's and Epic's
   lists, apps in Applications that call themselves games, and the user's folders. A window's title is never read.
 - "Watching" is Apple's TV app only, asked the same way as the song. Home videos are never shown. For streamed shows the TV
-  app may leave out the title; the card then says only "Apple TV".
+  app gives no title (it says "stopped"); the card then says only "Apple TV", while the app plays sound.
 - The soundboard plays on the Mac's own output. It is not mixed into the microphone: that needs a separate audio
   driver. Hotkeys use macOS's hotkey list and need no permission.
 - The equaliser (ten bands, 12 dB up or down) changes what the Mac plays on its current output, through a Core Audio

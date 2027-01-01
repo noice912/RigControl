@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using RigControl.Core.Logging;
@@ -155,18 +156,24 @@ internal sealed class MacMusic
 
 /// <summary>
 /// What plays in Apple's TV app, asked the same way as the song. Home videos are left out: their names are private.
+/// For a streamed show the TV app says "stopped" and gives no title. Then the card only says "Apple TV", and only
+/// while the TV app really plays sound.
 /// </summary>
-internal sealed class MacTv(Func<string, Task<string?>>? ask = null)
+internal sealed class MacTv(Func<string, Task<string?>>? ask = null, Func<bool>? sounds = null)
 {
     private const char Field = '\u001f';
     private static readonly StreamingService Service = Watching.Services.First(s => s.Key == "appleTv") with { Name = "Apple TV" };
     private readonly Func<string, Task<string?>> _ask = ask ?? MacMusic.Asker();
+    private readonly Func<bool> _sounds = sounds ?? MacSoundOf.Tv;
     private Task<string?>? _asking;
+
+    internal const string Stopped = "stopped";
 
     /// <summary>Each part is tried on its own, because the TV app does not give everything for streamed shows.</summary>
     internal const string Question = """
         if application id "com.apple.TV" is not running then return ""
         tell application id "com.apple.TV"
+            if player state is stopped then return "stopped"
             if player state is not playing then return ""
             set f to character id 31
             set {rcName, rcSeries, rcSeason, rcEpisode, rcKind, rcLength, rcPlace} to {"", "", "", "", "", "", ""}
@@ -215,7 +222,9 @@ internal sealed class MacTv(Func<string, Task<string?>>? ask = null)
         if (await Task.WhenAny(_asking, Task.Delay(TimeSpan.FromSeconds(2))).ConfigureAwait(false) != _asking) return null;
         var asked = _asking;
         _asking = null;
-        return Read(await asked.ConfigureAwait(false));
+        var answer = await asked.ConfigureAwait(false);
+        if (answer == Stopped) return _sounds() ? new WatchingNow(Service, "", "", 0, 0, null) : null;
+        return Read(answer);
     }
 
     internal static WatchingNow? Read(string? answer)
@@ -235,6 +244,40 @@ internal sealed class MacTv(Func<string, Task<string?>>? ask = null)
         var length = Seconds(f[6]);
         var place = Seconds(f[7]);
         return new WatchingNow(Service, series != "" ? series : name, sub, length, length > 0 ? Math.Min(place, length) : place, null);
+    }
+}
+
+/// <summary>Whether the TV app plays sound right now: macOS tells this about every program, without the sound itself.</summary>
+internal static class MacSoundOf
+{
+    private const string Audio = "/System/Library/Frameworks/CoreAudio.framework/CoreAudio";
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Address { public uint Selector, Scope, Element; }
+
+    [DllImport(Audio)]
+    private static extern int AudioObjectGetPropertyData(uint id, ref Address address, uint qualifierSize, ref int qualifier, ref uint size, out uint value);
+
+    private const uint System = 1, Global = 0x676C6F62 /* glob */, ProgramOf = 0x69643270 /* id2p, macOS 14.2 */, PlaysOut = 0x7069726F /* piro */;
+
+    public static bool Tv()
+    {
+        var plays = false;
+        foreach (var p in Process.GetProcessesByName("TV"))
+            using (p) plays |= Plays(p.Id);
+        return plays;
+    }
+
+    internal static bool Plays(int pid)
+    {
+        if (!OperatingSystem.IsMacOSVersionAtLeast(14, 2)) return false;
+        var at = new Address { Selector = ProgramOf, Scope = Global };
+        uint size = 4;
+        if (AudioObjectGetPropertyData(System, ref at, 4, ref pid, ref size, out var program) != 0 || program == 0) return false;
+        at.Selector = PlaysOut;
+        size = 4;
+        var none = 0;
+        return AudioObjectGetPropertyData(program, ref at, 0, ref none, ref size, out var on) == 0 && on != 0;
     }
 }
 
@@ -345,7 +388,14 @@ internal sealed class MacGames(ILog log, string? home = null, string application
     }
 
     private static bool IsGame(string app)
-        => Info(app, "LSApplicationCategoryType") is { } kind && kind.EndsWith("games", StringComparison.Ordinal);
+        => Info(app, "LSApplicationCategoryType") is { } kind && kind.EndsWith("games", StringComparison.Ordinal)
+           && !Stores.Contains(Info(app, "CFBundleIdentifier") ?? "");
+
+    /// <summary>Game stores call themselves games too, but nobody plays them.</summary>
+    private static readonly HashSet<string> Stores = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "com.epicgames.EpicGamesLauncher", "com.valvesoftware.steam", "com.gog.galaxy", "net.battle.app", "com.heroicgameslauncher.hgl", "io.itch.mac",
+    };
 
     private void AddApp(string id, string? name, string store, string app, string launch, string? art = null)
     {

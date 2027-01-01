@@ -77,6 +77,23 @@ public sealed class MacPartsTests : IDisposable
     }
 
     [Fact]
+    public async Task A_streamed_show_gives_a_card_without_a_title_only_while_it_sounds()
+    {
+        var sounds = false;
+        var answer = MacTv.Stopped;
+        var tv = new MacTv(_ => Task.FromResult<string?>(answer), () => sounds);
+        Assert.Null(await tv.GetAsync(new[] { "tv" }));
+        sounds = true;
+        Assert.Equal(("Apple TV", ""), ((await tv.GetAsync(new[] { "tv" }))!.Svc.Name, (await tv.GetAsync(new[] { "tv" }))!.Show));
+        // A home video that plays or is paused never falls back to that card.
+        answer = Tv("Our holiday", "", "", "", "home", "1000", "0");
+        Assert.Null(await tv.GetAsync(new[] { "tv" }));
+        answer = "";
+        Assert.Null(await tv.GetAsync(new[] { "tv" }));
+        if (OperatingSystem.IsMacOS()) Assert.False(MacSoundOf.Plays(Environment.ProcessId));
+    }
+
+    [Fact]
     public void The_app_in_front_is_named_without_a_title()
     {
         var app = MacFront.Read("\"Safari\" ASN:0x0-0x12012: (in front) \n    bundleID=[ NULL ]", NoGames)!;
