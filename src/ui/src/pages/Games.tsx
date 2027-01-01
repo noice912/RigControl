@@ -209,13 +209,13 @@ export function Games() {
               label="Claude Code while a session is open: its model, the session's name and how full it is. It comes before every other app"
             />
             {hasWatching && (
-              <Switch checked={s.settings.showWatching} disabled={busy !== null} onChange={(v) => void save({ showWatching: v })} label="What I'm watching (Netflix, Hulu, Disney+, Prime Video, Max, Crunchyroll, Paramount+, Peacock, Apple TV+, Plex)" />
+              <Switch checked={s.settings.showWatching} disabled={busy !== null} onChange={(v) => void save({ showWatching: v })} label={hasExtension ? "What I'm watching (Netflix, Hulu, Disney+, Prime Video, Max, Crunchyroll, Paramount+, Peacock, Apple TV+, Plex)" : "What I'm watching in the TV app (never home videos)"} />
             )}
             {hasWatching && s.settings.showWatching && (
               <div className="stack" style={{ gap: 6, marginLeft: 24 }}>
                 <Switch checked={s.settings.showWatchTitle} disabled={busy !== null} onChange={(v) => void save({ showWatchTitle: v })} label="With the show or movie name" />
                 <Switch checked={s.settings.showWatchPoster} disabled={busy !== null} onChange={(v) => void save({ showWatchPoster: v })} label="With its poster (looked up on TVMaze and Cinemeta)" />
-                <Switch checked={s.settings.showWatchCasual} disabled={busy !== null} onChange={(v) => void save({ showWatchCasual: v })} label="Also YouTube and Twitch" />
+                {hasExtension && <Switch checked={s.settings.showWatchCasual} disabled={busy !== null} onChange={(v) => void save({ showWatchCasual: v })} label="Also YouTube and Twitch" />}
                 {hasExtension && (
                   <div className="row" style={{ gap: 8, alignItems: "center" }}>
                     <button className="btn small" disabled={busy !== null} onClick={() => void getExtension()}>

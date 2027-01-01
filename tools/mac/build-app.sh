@@ -24,7 +24,7 @@ cat > "$app/Contents/Info.plist" <<P
 <key>LSMinimumSystemVersion</key><string>12.0</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
 <key>NSHighResolutionCapable</key><true/>
-<key>NSAppleEventsUsageDescription</key><string>RigControl asks Music and Spotify which song is playing, for your Discord status.</string>
+<key>NSAppleEventsUsageDescription</key><string>RigControl asks Music, Spotify and TV what is playing, for your Discord status.</string>
 <key>NSAudioCaptureUsageDescription</key><string>RigControl's equaliser changes the sound this Mac plays. It takes the sound in and plays it again at once; nothing is recorded or sent.</string>
 <key>NSLocalNetworkUsageDescription</key><string>RigControl talks to the lights and the 3D printer you pair on your home network.</string>
 </dict></plist>

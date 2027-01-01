@@ -10,6 +10,8 @@ Needs: .NET 11 SDK, .NET 8 runtime (for the tests), Node 24, Apple's command lin
   front), Audio (a soundboard with hotkeys, an equaliser), the 3D printer page.
 - The song comes from the players' scripting interface; macOS asks once per player. Games come from Steam's and Epic's
   lists, apps in Applications that call themselves games, and the user's folders. A window's title is never read.
+- "Watching" is Apple's TV app only, asked the same way as the song. Home videos are never shown. For streamed shows the TV
+  app may leave out the title; the card then says only "Apple TV".
 - The soundboard plays on the Mac's own output. It is not mixed into the microphone: that needs a separate audio
   driver. Hotkeys use macOS's hotkey list and need no permission.
 - The equaliser (ten bands, 12 dB up or down) changes what the Mac plays on its current output, through a Core Audio
@@ -19,7 +21,7 @@ Needs: .NET 11 SDK, .NET 8 runtime (for the tests), Node 24, Apple's command lin
 - Overview reads as a normal user and never sets a fan. macOS gives one temperature for the whole chip; power and clock
   speed are left out, because macOS does not give them to a normal program. The temperature and fan calls are not
   documented by Apple: where they are missing, that reading is left out. Seen on one Mac mini (M6) only.
-- Not there: setting fans, NVIDIA, recording, the browser extension and "watching", drivers, BIOS, CPU, health, phone link, slicing models, and the
+- Not there: setting fans, NVIDIA, recording, the browser extension (so nothing watched in a browser), drivers, BIOS, CPU, health, phone link, slicing models, and the
   printer camera on printers whose video needs FFmpeg.
 - Settings are in `~/Library/Application Support/RigControl`, logs in `~/Library/Logs/RigControl`.
 - Discord status needs `private/discord-ids.json` when building (README, "Building from source").

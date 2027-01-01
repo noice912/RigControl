@@ -8,8 +8,8 @@ using RigControl.Core.Logging;
 namespace RigControl.Presence;
 
 /// <summary>
-/// macOS: the song from Music and Spotify, the app in front, and the games installed on this Mac. The browser
-/// extension and "watching" are not here yet.
+/// macOS: the song from Music and Spotify, the app in front, and the games installed on this Mac, and
+/// what plays in the TV app. The browser extension is not here yet.
 /// </summary>
 internal static class MacParts
 {
@@ -17,7 +17,7 @@ internal static class MacParts
     {
         Library = new Scanner(),
         Launcher = new MacLauncher(),
-        Capabilities = PresenceParts.EverywhereNames.Concat(new[] { "presence.media", "presence.games", "presence.launcher" }).ToArray(),
+        Capabilities = PresenceParts.EverywhereNames.Concat(new[] { "presence.media", "presence.games", "presence.launcher", "presence.watching" }).ToArray(),
     };
 
     private sealed class Scanner : IGameLibrary
@@ -71,7 +71,7 @@ internal sealed class MacMusic
     /// <param name="ask">Runs one script and gives back its answer (tests give their own).</param>
     public MacMusic(Func<string, Task<string?>>? ask = null) => _ask = ask ?? Asker();
 
-    private static Func<string, Task<string?>> Asker()
+    internal static Func<string, Task<string?>> Asker()
     {
         var refusedUntil = DateTime.MinValue;
         return async script =>
@@ -153,6 +153,91 @@ internal sealed class MacMusic
     }
 }
 
+/// <summary>
+/// What plays in Apple's TV app, asked the same way as the song. Home videos are left out: their names are private.
+/// </summary>
+internal sealed class MacTv(Func<string, Task<string?>>? ask = null)
+{
+    private const char Field = '\u001f';
+    private static readonly StreamingService Service = Watching.Services.First(s => s.Key == "appleTv") with { Name = "Apple TV" };
+    private readonly Func<string, Task<string?>> _ask = ask ?? MacMusic.Asker();
+    private Task<string?>? _asking;
+
+    /// <summary>Each part is tried on its own, because the TV app does not give everything for streamed shows.</summary>
+    internal const string Question = """
+        if application id "com.apple.TV" is not running then return ""
+        tell application id "com.apple.TV"
+            if player state is not playing then return ""
+            set f to character id 31
+            set {rcName, rcSeries, rcSeason, rcEpisode, rcKind, rcLength, rcPlace} to {"", "", "", "", "", "", ""}
+            try
+                set t to current track
+                try
+                    set rcName to name of t
+                end try
+                try
+                    set rcSeries to show of t
+                end try
+                try
+                    set rcSeason to (season number of t) as text
+                end try
+                try
+                    set rcEpisode to (episode number of t) as text
+                end try
+                try
+                    if media kind of t is home video then set rcKind to "home"
+                end try
+                try
+                    set rcLength to (((duration of t) * 1000) as integer) as text
+                end try
+            end try
+            if rcName is "" then
+                try
+                    set rcName to current stream title
+                    if rcName is missing value then set rcName to ""
+                end try
+            end if
+            try
+                set rcPlace to ((player position * 1000) as integer) as text
+            end try
+            return "1" & f & rcName & f & rcSeries & f & rcSeason & f & rcEpisode & f & rcKind & f & rcLength & f & rcPlace
+        end tell
+        """;
+
+    /// <summary>Never waits longer than two seconds, like the song.</summary>
+    public async Task<WatchingNow?> GetAsync(IReadOnlyCollection<string> running)
+    {
+        if (_asking is null)
+        {
+            if (!running.Contains("tv")) return null;
+            _asking = _ask(Question);
+        }
+        if (await Task.WhenAny(_asking, Task.Delay(TimeSpan.FromSeconds(2))).ConfigureAwait(false) != _asking) return null;
+        var asked = _asking;
+        _asking = null;
+        return Read(await asked.ConfigureAwait(false));
+    }
+
+    internal static WatchingNow? Read(string? answer)
+    {
+        var f = (answer ?? "").Split(Field);
+        if (f.Length != 8 || f[0] != "1" || f[5] == "home") return null;
+        static double Seconds(string ms) => double.TryParse(ms, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && v > 0 ? v / 1000 : 0;
+        static int Number(string s) => int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out var v) ? v : 0;
+        var (name, series) = (f[1].Trim(), f[2].Trim());
+        var sub = "";
+        if (series != "")
+        {
+            var (season, episode) = (Number(f[3]), Number(f[4]));
+            var number = (season > 0 ? $"S{season}" : "") + (episode > 0 ? $"E{episode}" : "");
+            sub = string.Join(" ", new[] { number, name == series ? "" : name }.Where(x => x != ""));
+        }
+        var length = Seconds(f[6]);
+        var place = Seconds(f[7]);
+        return new WatchingNow(Service, series != "" ? series : name, sub, length, length > 0 ? Math.Min(place, length) : place, null);
+    }
+}
+
 /// <summary>The app in front: its name only. A window's title needs a permission RigControl does not ask for.</summary>
 internal static class MacFront
 {
@@ -197,11 +282,13 @@ internal static class MacFront
 internal sealed class MacInputs(PortableInputs programs) : IPresenceInputs
 {
     private readonly MacMusic _music = new();
+    private readonly MacTv _tv = new();
 
     public PortableInputs Programs { get; } = programs;
     public IReadOnlyList<RunningProcess> Processes() => Programs.Processes();
     public Task<MusicNow?> MusicAsync(bool appleMusic, bool spotify) =>
         _music.GetAsync(appleMusic, spotify, Processes().Select(p => p.Name).ToHashSet());
+    public Task<WatchingNow?> WatchingAsync() => _tv.GetAsync(Processes().Select(p => p.Name).ToHashSet());
     public ForegroundApp? Foreground(IReadOnlySet<string> gameExes) => MacFront.Get(gameExes);
     public Task<IReadOnlyList<MediaSession>> SessionsAsync() => Programs.SessionsAsync();
     public IReadOnlyList<string> BrowserTitles() => Programs.BrowserTitles();

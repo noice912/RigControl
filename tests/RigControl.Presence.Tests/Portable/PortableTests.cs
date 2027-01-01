@@ -746,7 +746,7 @@ public class PortableModuleTests : IDisposable
 #else
         if (OperatingSystem.IsMacOS())
         {
-            Assert.Equal(everywhere.Concat(new[] { "presence.games", "presence.launcher", "presence.media" }).OrderBy(c => c), m.Capabilities.OrderBy(c => c));
+            Assert.Equal(everywhere.Concat(new[] { "presence.games", "presence.launcher", "presence.media", "presence.watching" }).OrderBy(c => c), m.Capabilities.OrderBy(c => c));
             Assert.Null(m.Parts.Bridge);
             return;
         }

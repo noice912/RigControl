@@ -51,6 +51,31 @@ public sealed class MacPartsTests : IDisposable
         Assert.Equal(1, asked);
     }
 
+    private static string Tv(params string[] parts) => string.Join('\u001f', parts.Prepend("1"));
+
+    [Fact]
+    public void The_TV_app_gives_films_and_episodes_but_never_home_videos()
+    {
+        var film = MacTv.Read(Tv("A film", "", "0", "0", "", "7200000", "60000"))!;
+        Assert.Equal(("A film", "", 7200d, 60d, "appleTv"), (film.Show, film.Sub, film.Dur, film.Pos, film.Svc.Key));
+        var episode = MacTv.Read(Tv("The start", "A series", "2", "5", "", "1800000", "9000000"))!;
+        Assert.Equal(("A series", "S2E5 The start", 1800d), (episode.Show, episode.Sub, episode.Pos));
+        Assert.Equal("", MacTv.Read(Tv("", "", "", "", "", "", ""))!.Show);
+        Assert.Null(MacTv.Read(Tv("Our holiday", "", "", "", "home", "1000", "0")));
+        Assert.Null(MacTv.Read(""));
+        Assert.Null(MacTv.Read(null));
+    }
+
+    [Fact]
+    public async Task The_TV_app_is_asked_only_while_it_runs()
+    {
+        var asked = 0;
+        var tv = new MacTv(_ => { asked++; return Task.FromResult<string?>(Tv("A film", "", "", "", "", "", "")); });
+        Assert.Null(await tv.GetAsync(new[] { "music" }));
+        Assert.Equal(0, asked);
+        Assert.Equal("A film", (await tv.GetAsync(new[] { "tv" }))!.Show);
+    }
+
     [Fact]
     public void The_app_in_front_is_named_without_a_title()
     {

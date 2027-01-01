@@ -15,6 +15,8 @@ public interface IPresenceInputs
     ForegroundApp? Foreground(IReadOnlySet<string> gameExes);
     Task<IReadOnlyList<MediaSession>> SessionsAsync();
     IReadOnlyList<string> BrowserTitles();
+    /// <summary>What a player tells directly (the TV app on a Mac); null where there is none.</summary>
+    Task<WatchingNow?> WatchingAsync() => Task.FromResult<WatchingNow?>(null);
 }
 
 #if WINDOWS
@@ -676,8 +678,12 @@ public sealed class PresenceEngine
         {
             try
             {
-                var sessions = await _inputs.SessionsAsync().ConfigureAwait(false);
-                w = Watching.Find(sessions, _inputs.BrowserTitles, _ext, s.ShowWatchCasual, _now());
+                w = await _inputs.WatchingAsync().ConfigureAwait(false);
+                if (w is null)
+                {
+                    var sessions = await _inputs.SessionsAsync().ConfigureAwait(false);
+                    w = Watching.Find(sessions, _inputs.BrowserTitles, _ext, s.ShowWatchCasual, _now());
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { w = null; }
         }

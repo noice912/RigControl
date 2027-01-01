@@ -71,7 +71,7 @@ public static class ModuleCatalog
             ("presence.media", WindowsAndMac),
             ("presence.games", WindowsAndMac),
             ("presence.launcher", WindowsAndMac),
-            ("presence.watching", WindowsOnly),
+            ("presence.watching", WindowsAndMac),
             ("presence.extension", WindowsOnly)),
         Module("health", "Health", WindowsOnly),
         // RigControl Link: linked phones through the relay (Settings > Phone).
