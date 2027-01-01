@@ -8,4 +8,4 @@
 
 Built from commit 27b59d7. This branch holds only the finished app; the source code is on `main`.
 
-SHA-256: `2d21f19c1fe9732ae5c69cf740e39fb2e623830b4df2ee797813dbff657450af`
+SHA-256: `fc392ee2b55e21384062c4a1721e123ca38a8985b0d86ab559619b6e6d22038e`
